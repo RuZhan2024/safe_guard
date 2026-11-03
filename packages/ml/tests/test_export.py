@@ -44,7 +44,9 @@ def test_export_bundle_and_promote(tmp_path: Path) -> None:
     )
     m = bundle.manifest
     assert (out / "model.onnx").is_file()
-    assert (out / "MODEL_CARD.md").read_text().startswith("# Model card: test-fixture")
+    assert (
+        (out / "MODEL_CARD.md").read_text(encoding="utf-8").startswith("# Model card: test-fixture")
+    )
     assert bundle.check_golden() <= 1e-5
     assert (m.runtime_metrics["synthetic test"]["n_falls"] or 0) >= 1
     # the runtime path reproduces the training run's clip results
@@ -60,4 +62,4 @@ def test_export_bundle_and_promote(tmp_path: Path) -> None:
     promoted = ModelBundle.load(dest)
     assert promoted.manifest.version == "0.0.1"
     assert promoted.manifest.accepted_failed_gates == "test fixture"
-    assert "Promoted with failed gates" in (dest / "MODEL_CARD.md").read_text()
+    assert "Promoted with failed gates" in (dest / "MODEL_CARD.md").read_text(encoding="utf-8")

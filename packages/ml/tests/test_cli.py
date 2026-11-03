@@ -51,7 +51,7 @@ def test_ingest_report_and_splits(tmp_path: Path) -> None:
     out = tmp_path / "report.md"
     res = runner.invoke(app, ["report-data", "--out", str(out), "--data-dir", str(data)])
     assert res.exit_code == 0, res.output
-    assert "| le2i | 6 | 3 | 3 |" in out.read_text()
+    assert "| le2i | 6 | 3 | 3 |" in out.read_text(encoding="utf-8")
 
 
 def test_make_fixture(tmp_path: Path) -> None:

@@ -14,7 +14,11 @@ def fake_probe() -> Callable[[Path], VideoInfo]:
 
     def probe(path: Path) -> VideoInfo:
         meta = path.with_name(path.name + ".meta")
-        fps, n, w, h = meta.read_text().split() if meta.exists() else ("20", "200", "720", "480")
+        fps, n, w, h = (
+            meta.read_text(encoding="utf-8").split()
+            if meta.exists()
+            else ("20", "200", "720", "480")
+        )
         return VideoInfo(fps=float(fps), n_frames=int(n), width=int(w), height=int(h))
 
     return probe

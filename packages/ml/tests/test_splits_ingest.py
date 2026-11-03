@@ -111,9 +111,9 @@ def test_build_index_end_to_end(tmp_path: Path, fake_probe: Probe) -> None:
     assert ClipIndex.read_jsonl(paths.index_file).fingerprint() == index.fingerprint()
 
     # A second run reuses the committed split file.
-    saved = paths.split_file("le2i").read_text()
+    saved = paths.split_file("le2i").read_text(encoding="utf-8")
     again = build_index(paths, probe=fake_probe)
-    assert paths.split_file("le2i").read_text() == saved
+    assert paths.split_file("le2i").read_text(encoding="utf-8") == saved
     assert [c.split for c in again] == [c.split for c in index]
 
     report = data_report(index)

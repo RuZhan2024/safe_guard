@@ -125,7 +125,7 @@ def test_fetch_pose_model_records_and_checks_hash(tmp_path: Path) -> None:
     cfg = PoseConfig.load(cfg_path)
     assert cfg.model.sha256 == sha
     assert cfg.model_id == f"plm-v1-{sha[:8]}"
-    assert "# comment kept" in cfg_path.read_text()
+    assert "# comment kept" in cfg_path.read_text(encoding="utf-8")
 
     path.write_bytes(b"tampered")
     with pytest.raises(ValueError, match="hash mismatch"):

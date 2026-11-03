@@ -45,7 +45,9 @@ def test_pipeline_runs_end_to_end(tmp_path: Path) -> None:
         "policy_candidates.jsonl",
     ):
         assert (run_dir / name).exists(), name
-    metrics = json.loads((run_dir / "metrics.json").read_text())
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
     assert set(metrics["results"]) == {"balanced", "sensitive", "conservative"}
     assert "synthetic test" in metrics["results"]["balanced"]
-    assert "## Results: balanced preset (primary)" in (run_dir / "report.md").read_text()
+    assert "## Results: balanced preset (primary)" in (run_dir / "report.md").read_text(
+        encoding="utf-8"
+    )

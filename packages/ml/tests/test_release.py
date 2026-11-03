@@ -51,11 +51,13 @@ def test_runtime_path_reproduces_the_training_evaluation(tmp_path: Path) -> None
         train_fn=fake_train,
         predict_fn=fake_predict,
     )
-    temperature = json.loads((run_dir / "calibration.json").read_text())["temperature"]
+    temperature = json.loads((run_dir / "calibration.json").read_text(encoding="utf-8"))[
+        "temperature"
+    ]
     import yaml
 
     policy = PolicyConfig.model_validate(
-        yaml.safe_load((run_dir / "policy.yaml").read_text())["balanced"]
+        yaml.safe_load((run_dir / "policy.yaml").read_text(encoding="utf-8"))["balanced"]
     )
     column = fake_train(cfg, None, None, run_dir, None).model
 
@@ -68,9 +70,9 @@ def test_runtime_path_reproduces_the_training_evaluation(tmp_path: Path) -> None
     runtime, rows = runtime_evaluate(
         clips, tmp_path / "poses", predict, cfg.features, policy, match
     )
-    trained = json.loads((run_dir / "metrics.json").read_text())["results"]["balanced"][
-        "synthetic test"
-    ]
+    trained = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["results"][
+        "balanced"
+    ]["synthetic test"]
     for key in (
         "n_detected",
         "n_falls",

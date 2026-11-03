@@ -135,7 +135,7 @@ def train(
             if cfg.train.grad_clip is not None:
                 nn.utils.clip_grad_norm_(model.parameters(), cfg.train.grad_clip)
             opt.step()
-            total += float(loss) * len(xb)
+            total += float(loss.detach()) * len(xb)
             count += len(xb)
         sched.step()
         logits = predict_logits(model, val_x, device)

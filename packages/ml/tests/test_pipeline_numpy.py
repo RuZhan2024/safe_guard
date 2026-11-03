@@ -44,13 +44,13 @@ def test_pipeline_with_stand_in_model(tmp_path: Path) -> None:
         train_fn=fake_train,
         predict_fn=fake_predict,
     )
-    metrics = json.loads((run_dir / "metrics.json").read_text())
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
     bal = metrics["results"]["balanced"]
     assert bal["val"]["recall"] == 1.0
     assert bal["synthetic test"]["n_falls"] >= 1
     assert bal["synthetic test"]["window_ap"] > 0.5
     assert metrics["calibration"]["temperature"] > 0
-    report = (run_dir / "report.md").read_text()
+    report = (run_dir / "report.md").read_text(encoding="utf-8")
     assert "## Alert presets (fitted on validation)" in report
     assert "## False alerts in ADL clips (balanced preset)" in report
     assert (run_dir / "alerts.jsonl").exists()
