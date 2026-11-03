@@ -46,7 +46,7 @@ def test_export_bundle_and_promote(tmp_path: Path) -> None:
     assert (out / "model.onnx").is_file()
     assert (out / "MODEL_CARD.md").read_text().startswith("# Model card: test-fixture")
     assert bundle.check_golden() <= 1e-5
-    assert m.runtime_metrics["synthetic test"]["n_falls"] >= 1
+    assert (m.runtime_metrics["synthetic test"]["n_falls"] or 0) >= 1
     # the runtime path reproduces the training run's clip results
     for key in ("n_detected", "correct_clips"):
         assert m.runtime_metrics["synthetic test"][key] == m.metrics["synthetic test"][key]
