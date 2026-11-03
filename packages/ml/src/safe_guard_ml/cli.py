@@ -180,6 +180,7 @@ def pose_qa(
 ) -> None:
     """Detection rate, visibility and gaps per clip; lists clips that need a look."""
     from safe_guard_core.poses import PoseSequence
+    from safe_guard_ml.boxes import person_boxes
     from safe_guard_ml.index import ClipIndex
     from safe_guard_ml.qa import assess
 
@@ -194,7 +195,8 @@ def pose_qa(
         if not path.exists():
             missing.append(clip.clip_id)
             continue
-        rows.append(assess(clip.clip_id, PoseSequence.load(path)))
+        boxes = person_boxes(clip, data_dir)
+        rows.append(assess(clip.clip_id, PoseSequence.load(path), boxes=boxes))
     out = poses_dir / "qa.jsonl"
     with out.open("w", encoding="utf-8") as fh:
         for r in rows:
@@ -203,8 +205,15 @@ def pose_qa(
     for ds in sorted({r.clip_id.split("/")[0] for r in rows}):
         sub = [r for r in rows if r.clip_id.startswith(ds + "/")]
         mean_det = sum(r.detection_rate for r in sub) / len(sub)
+        boxed = [r for r in sub if r.box_frames]
+        box_text = ""
+        if boxed:
+            n = sum(r.box_frames for r in boxed)
+            on = sum((r.on_person_rate or 0.0) * r.box_frames for r in boxed) / n
+            ghost = sum((r.ghost_rate or 0.0) * r.box_frames for r in boxed) / n
+            box_text = f"  on person {on:.1%}  ghost {ghost:.1%}"
         typer.echo(
-            f"{ds:10} {len(sub):4} clips  mean detection {mean_det:.1%}  "
+            f"{ds:10} {len(sub):4} clips  mean detection {mean_det:.1%}{box_text}  "
             f"flagged {sum(r.flagged for r in sub)}"
         )
     for r in flagged:

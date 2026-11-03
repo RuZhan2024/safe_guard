@@ -27,7 +27,7 @@ MUVIM (297 fall and 99 non-fall recordings) is on disk but not ingested; see ADR
    - CAUCAFall: the person is clearly visible lying on the floor, but the overhead, wide-angle camera view defeats the pose model. This hits exactly the moments that matter.
    - Replay corridor clips: the person is mostly far away or out of frame, which is harmless.
 
-   Because the browser uses the same model, the product will see the same gaps. Before training (M2), compare pose settings on the low-detection fall clips: lower detection and presence thresholds, and the `heavy` model. If neither helps enough, M2 treats "pose lost right after a fast descent" as part of the input (the presence mask is already a model input).
+   Because the browser uses the same model, the product sees the same gaps. A comparison of pose settings, checked against the datasets' person boxes, showed that lowering thresholds mostly adds "ghost" skeletons fitted to furniture, while the `heavy` model at the default thresholds raises on-person coverage of the worst clips from 40% to 65% (descent) and 17% to 52% (floor) with no ghosts. **Decision: heavy model, thresholds 0.5** ([ADR 0009](decisions/0009-pose-model.md)). Remaining gaps are left to the model through the `valid` feature; browser speed is checked in M5-02.
 
 ## Splits
 

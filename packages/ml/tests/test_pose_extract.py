@@ -144,3 +144,66 @@ def test_fixture_dataset(tmp_path: Path) -> None:
     # The hip ends far lower (closer to the floor line) after the fall than before it.
     hip_y = np.nanmean(seq.landmarks[:, 23:25, 1], axis=1)
     assert hip_y[-1] - hip_y[0] > 0.2
+
+
+def test_box_agreement_counts_ghosts(tmp_path: Path) -> None:
+    n = 10
+    lms = np.full((n, NUM_LANDMARKS, 3), 0.5, dtype=np.float32)
+    lms[5:, :, 0] = 0.05  # last five poses are far left of the person box
+    pres = np.ones(n, dtype=np.float32)
+    pres[0] = 0
+    seq = PoseSequence(
+        t_ms=np.arange(n, dtype=np.int64) * 40,
+        landmarks=lms,
+        visibility=np.full((n, NUM_LANDMARKS), 0.9, dtype=np.float32),
+        presence=pres,
+    )
+    boxes = {i: (0.4, 0.3, 0.6, 0.8) for i in range(n)}
+    qa = assess("d/c", seq, boxes=boxes)
+    assert qa.box_frames == 10
+    assert qa.on_person_rate == pytest.approx(0.4)
+    assert qa.ghost_rate == pytest.approx(0.5)
+    assert any("outside the person box" in r for r in qa.reasons)
+    assert assess("d/c", seq).ghost_rate is None
+
+
+def test_person_boxes_from_annotations(tmp_path: Path) -> None:
+    from safe_guard_ml.boxes import person_boxes
+
+    cau = tmp_path / "raw" / "Subject.1" / "Walk"
+    cau.mkdir(parents=True)
+    (cau / "WalkS1.avi").write_bytes(b"")
+    (cau / "cas100001.txt").write_text("0 0.5 0.5 0.2 0.4\n")
+    (cau / "cas100002.txt").write_text("0 0.6 0.5 0.2 0.4\n")
+    clip = Clip(
+        clip_id="caucafall/s01/walk",
+        dataset="caucafall",
+        video="raw/Subject.1/Walk/WalkS1.avi",
+        group="S01",
+        fps=20,
+        n_frames=2,
+        width=720,
+        height=480,
+        fall_label="onset_to_end",
+    )
+    boxes = person_boxes(clip, tmp_path)
+    assert boxes[0] == pytest.approx((0.4, 0.3, 0.6, 0.7))
+    assert boxes[1][0] == pytest.approx(0.5)
+
+    le = tmp_path / "raw" / "LE2i" / "Home_01"
+    (le / "Videos").mkdir(parents=True)
+    (le / "Annotation_files").mkdir()
+    (le / "Videos" / "video (1).avi").write_bytes(b"")
+    (le / "Annotation_files" / "video (1).txt").write_text("48\n80\n1,1,32,24,64,72\n2,0,0,0,0,0\n")
+    clip2 = Clip(
+        clip_id="le2i/home_01/video_01",
+        dataset="le2i",
+        video="raw/LE2i/Home_01/Videos/video (1).avi",
+        group="g",
+        fps=25,
+        n_frames=100,
+        width=320,
+        height=240,
+        fall_label="descent",
+    )
+    assert person_boxes(clip2, tmp_path) == {0: pytest.approx((0.1, 0.1, 0.2, 0.3))}

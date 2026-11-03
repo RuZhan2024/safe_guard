@@ -9,7 +9,8 @@ from pathlib import Path
 import numpy as np
 
 from safe_guard_core.poses import PoseSequence
-from safe_guard_core.skeleton import CONNECTIONS
+from safe_guard_core.skeleton import CONNECTIONS, L
+from safe_guard_ml.boxes import Box
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,9 @@ class PoseQA:
     detection_rate: float
     mean_visibility: float
     longest_gap_s: float
+    box_frames: int  # frames with an annotated person box (0 if the dataset has none)
+    on_person_rate: float | None  # of box frames: pose detected with hips inside the box
+    ghost_rate: float | None  # of box frames: pose detected but hips outside the box
     flagged: bool
     reasons: tuple[str, ...]
 
@@ -33,6 +37,8 @@ class QAThresholds:
     min_detection_rate: float = 0.8
     min_mean_visibility: float = 0.5
     max_gap_s: float = 1.0
+    max_ghost_rate: float = 0.05
+    box_margin: float = 0.15  # box grown by this fraction of its size on each side
 
 
 def longest_gap_s(seq: PoseSequence) -> float:
@@ -56,7 +62,34 @@ def longest_gap_s(seq: PoseSequence) -> float:
 DEFAULT_THRESHOLDS = QAThresholds()
 
 
-def assess(clip_id: str, seq: PoseSequence, th: QAThresholds = DEFAULT_THRESHOLDS) -> PoseQA:
+def box_agreement(
+    seq: PoseSequence, boxes: dict[int, Box], margin: float
+) -> tuple[int, float | None, float | None]:
+    """``(box_frames, on_person_rate, ghost_rate)`` using the hip centre of each pose."""
+    frames = [i for i in boxes if 0 <= i < len(seq)]
+    if not frames:
+        return 0, None, None
+    on = ghost = 0
+    for i in frames:
+        if seq.presence[i] <= 0:
+            continue
+        x1, y1, x2, y2 = boxes[i]
+        mx, my = margin * (x2 - x1), margin * (y2 - y1)
+        hip = seq.landmarks[i, [L.LEFT_HIP, L.RIGHT_HIP], :2].mean(axis=0)
+        inside = x1 - mx <= hip[0] <= x2 + mx and y1 - my <= hip[1] <= y2 + my
+        if inside:
+            on += 1
+        else:
+            ghost += 1
+    return len(frames), on / len(frames), ghost / len(frames)
+
+
+def assess(
+    clip_id: str,
+    seq: PoseSequence,
+    th: QAThresholds = DEFAULT_THRESHOLDS,
+    boxes: dict[int, Box] | None = None,
+) -> PoseQA:
     detected = seq.presence > 0
     mean_vis = float(seq.visibility[detected].mean()) if detected.any() else 0.0
     gap = longest_gap_s(seq)
@@ -67,12 +100,18 @@ def assess(clip_id: str, seq: PoseSequence, th: QAThresholds = DEFAULT_THRESHOLD
         reasons.append(f"mean visibility {mean_vis:.2f} < {th.min_mean_visibility:.2f}")
     if gap > th.max_gap_s:
         reasons.append(f"gap of {gap:.1f}s without a person")
+    n_box, on_rate, ghost_rate = box_agreement(seq, boxes or {}, th.box_margin)
+    if ghost_rate is not None and ghost_rate > th.max_ghost_rate:
+        reasons.append(f"{ghost_rate:.0%} of frames have a pose outside the person box")
     return PoseQA(
         clip_id=clip_id,
         frames=len(seq),
         detection_rate=round(seq.detection_rate, 4),
         mean_visibility=round(mean_vis, 4),
         longest_gap_s=round(gap, 3),
+        box_frames=n_box,
+        on_person_rate=None if on_rate is None else round(on_rate, 4),
+        ghost_rate=None if ghost_rate is None else round(ghost_rate, 4),
         flagged=bool(reasons),
         reasons=tuple(reasons),
     )

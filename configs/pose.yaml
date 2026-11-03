@@ -1,11 +1,12 @@
 # Pose estimator used everywhere: offline extraction (sg-ml extract-poses) and the browser
 # (apps/web, M5-02). Changing any value here means re-extracting poses and retraining.
+# Choice of model and thresholds: docs/decisions/0009-pose-model.md
 model:
-  name: pose_landmarker_full
+  name: pose_landmarker_heavy
   version: 1
-  url: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+  url: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
   # Recorded by `sg-ml fetch-pose-model` on the first download, then verified on every use.
-  sha256: 5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1
+  sha256: 64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b
 landmarker:
   num_poses: 1
   min_pose_detection_confidence: 0.5

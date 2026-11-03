@@ -35,7 +35,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M1: Data
 
-> **Status (2026-11-03):** code for M1 is written and tested (32 unit tests). Index built from the real data: 242 clips (see `docs/data-report.md` and `docs/data-notes.md`). Poses extracted for all 242 clips on Windows (0 failures). Open: replay fall times (M1-06), and the pose-settings comparison from QA (M1-10, see data-notes.md finding 7).
+> **Status (2026-11-03):** code for M1 is written and tested (32 unit tests). Index built from the real data: 242 clips (see `docs/data-report.md` and `docs/data-notes.md`). Pose settings compared and decided (ADR 0009: heavy model, thresholds 0.5); pose QA now checks poses against the annotated person boxes. Open: re-extract all poses with the heavy model, and replay fall times (M1-06).
 
 - [x] **M1-01 Dataset configs** (S): `configs/datasets/{caucafall,le2i,replay}.yaml` with root path, file patterns, nominal fps and label source. *Needs:* M0-02.
 - [x] **M1-02 ClipIndex schema** (S): pydantic model + JSON Lines I/O (`data/index/clips.jsonl`): `clip_id, dataset, subject, scene, camera, path, fps, n_frames, duration_s, falls[(start_s,end_s)], activity, split`. Validation: falls lie inside the duration, fps > 0, unique ids.
@@ -51,9 +51,9 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
   *Done when:* the report is reviewed and saved to `docs/data-report.md`.
 - [x] **M1-08 Pose model pinning** (S): script downloads `pose_landmarker_full.task` from a pinned URL and checks its sha256; the same file is copied to `apps/web/public/models/` at web build time.
   *Done when:* the Python and web builds both use a file with the same hash.
-- [x] **M1-09 Pose extraction** (L): `sg-ml extract-poses` runs PoseLandmarker in VIDEO mode with real video timestamps → `data/poses/<clip_id>.npz` (`t_ms, landmarks[T,33,3], visibility[T,33], presence[T]`). Cache key = (video sha, pose-model sha); multiprocessing; resumable; failures logged. *Needs:* M1-07, M1-08.
+- [ ] ⏳ **M1-09 Pose extraction** (L): `sg-ml extract-poses` runs PoseLandmarker in VIDEO mode with real video timestamps → `data/poses/<clip_id>.npz` (`t_ms, landmarks[T,33,3], visibility[T,33], presence[T]`). Cache key = (video sha, pose-model sha); multiprocessing; resumable; failures logged. *Needs:* M1-07, M1-08.
   *Done when:* poses exist for all CAUCAFall + LE2i clips and a re-run skips them all.
-- [ ] ⏳ **M1-10 Extraction QA** (S): per-clip detection rate and mean visibility; flag clips under a threshold; `sg-ml render-skeleton <clip>` writes an overlay video for spot checks.
+- [x] **M1-10 Extraction QA** (S): per-clip detection rate and mean visibility; flag clips under a threshold; `sg-ml render-skeleton <clip>` writes an overlay video for spot checks.
   *Done when:* flagged clips are reviewed and either fixed or excluded in config.
 - [x] **M1-11 Splits** (M): grouped by subject (CAUCAFall); stratified by clip for LE2i, which has no subject ids (see data-notes.md); seeded; written to `configs/splits/<dataset>.yaml` and committed; split summary added to the data report. *Needs:* M1-07.
   *Done when:* a leakage test shows no group in two splits, and each split has falls.
@@ -130,7 +130,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 ## M5: Web
 
 - [ ] **M5-01 App shell** (M): router, layout, navigation, login page, API client with TanStack Query, error boundaries. *Needs:* M4-03, M4-11.
-- [ ] **M5-02 Pose worker** (M): PoseLandmarker in a Web Worker (VIDEO mode), model from `public/models`, GPU delegate with CPU fallback, FPS readout. *Needs:* M1-08.
+- [ ] **M5-02 Pose worker** (M): PoseLandmarker **heavy** (ADR 0009) in a Web Worker (VIDEO mode), model from `public/models`, GPU delegate with CPU fallback, FPS readout. *Needs:* M1-08.
   *Done when:* it runs at ≥ 15 FPS on a mid-range laptop in Chrome and Safari.
 - [ ] **M5-03 Frame sources** (M): camera (device picker) and video file/bundled clip using `requestVideoFrameCallback` with real timestamps.
 - [ ] **M5-04 Monitor state machine and WS client** (M): `idle → starting → running → stopping`, reconnect with backlog limit. *Needs:* M4-06, M5-02, M5-03.
