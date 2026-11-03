@@ -1,0 +1,14 @@
+# Normalise line endings in the repo; check out with native endings.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# Binary types
+*.png binary
+*.jpg binary
+*.ico binary
+*.task binary
+
+# Git LFS (ADR 0007)
+models/**/*.onnx filter=lfs diff=lfs merge=lfs -text
+tests/assets/replay/** filter=lfs diff=lfs merge=lfs -text

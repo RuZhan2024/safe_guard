@@ -1,0 +1,15 @@
+.shell {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 4rem 1rem;
+}
+
+.title {
+  margin: 0 0 0.5rem;
+  font-size: 2rem;
+}
+
+.lead {
+  margin: 0;
+  color: var(--color-muted);
+}

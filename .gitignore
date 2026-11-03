@@ -34,3 +34,6 @@ runs/
 ._*
 Thumbs.db
 .idea/
+
+# Pose model files (downloaded by script, M1-08)
+apps/web/public/models/

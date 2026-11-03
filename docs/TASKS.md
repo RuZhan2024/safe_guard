@@ -1,0 +1,155 @@
+# Safe Guard v3: Rebuild Tasks
+
+Companion to [PLAN.md](PLAN.md). Every task has an ID, a size and a "done when" check. Tick the box when the check passes.
+
+Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
+"Needs" lists the tasks that must be finished first.
+
+**Critical path:** M0-01 → M1-03/M1-04 → M1-09 → M1-11 → M2-04 → M2-07 → M2-12 → M2-14 → M3-02 → M3-06 → M4-05 → M4-06 → M5-04 → M5-11 → M6-08
+
+---
+
+## M0: Foundation
+
+> **Status (2026-11-03):** all M0 files are written. The checks marked ⏳ need `make setup` on a machine with internet access (package downloads were blocked in the build environment), which also creates `uv.lock` and `apps/web/package-lock.json`. Commit both lock files afterwards.
+
+- [ ] ⏳ **M0-01 Python workspace** (S): root `pyproject.toml` as a `uv` workspace with members `packages/core`, `packages/ml`, `apps/api`; `.python-version` = 3.12; `uv.lock` committed.
+  *Done when:* `uv sync` succeeds on Windows and Linux.
+- [ ] ⏳ **M0-02 Package skeletons** (S): `safe_guard_core`, `safe_guard_ml`, `safe_guard_api` in `src/` layout, each with `__init__.py` (version) and one passing test. `core` depends only on numpy + pydantic; `onnxruntime` is an optional extra. *Needs:* M0-01.
+  *Done when:* `uv run pytest` runs 3 tests green.
+- [ ] ⏳ **M0-03 Lint and types** (S): ruff (lint + format) and pyright configs; strict mode for `core` and `api`, basic for `ml`.
+  *Done when:* `make lint typecheck` is clean.
+- [ ] ⏳ **M0-04 Web skeleton** (S): Vite + React 19 + TypeScript strict in `apps/web`; ESLint, Prettier, Vitest; `.nvmrc` = 22.
+  *Done when:* `npm run lint && npm run typecheck && npm test && npm run build` pass.
+- [ ] ⏳ **M0-05 Task runner** (S): `Makefile` with `setup, dev, test, lint, typecheck, fmt, pipeline-smoke, build, e2e`. Check that it runs on your Windows setup (Git Bash); if not, switch to `just`.
+  *Done when:* `make setup && make test` works from a fresh clone.
+- [ ] ⏳ **M0-06 CI** (S): `.github/workflows/ci.yml` with jobs `python` (lint, typecheck, test) and `web` (lint, typecheck, test, build); uv and npm caching. *Needs:* M0-03, M0-04.
+  *Done when:* CI is green on a pull request.
+- [x] **M0-07 Pre-commit** (S, optional): ruff, prettier, end-of-file and large-file checks.
+- [x] **M0-08 ADRs** (S): `docs/decisions/0001`–`0008`, one per decision D1–D8 in PLAN.md, each recording the option chosen and why.
+  *Done when:* all eight are merged.
+- [ ] ⏳ **M0-09 Git LFS** (S): `.gitattributes` for `models/**` and `tests/assets/replay/**`.
+  *Done when:* a test file pushes and clones as an LFS object.
+- [x] **M0-10 Settings template** (S): `.env.example` listing every API and web setting with comments.
+- [x] **M0-11 Docs stubs** (S): README quick start; `docs/architecture.md` with the diagram from PLAN.md.
+
+## M1: Data
+
+- [ ] **M1-01 Dataset configs** (S): `configs/datasets/{caucafall,le2i,muvim}.yaml` with root path, file patterns, nominal fps and label source. *Needs:* M0-02.
+- [ ] **M1-02 ClipIndex schema** (S): pydantic model + parquet I/O: `clip_id, dataset, subject, scene, camera, path, fps, n_frames, duration_s, falls[(start_s,end_s)], activity, split`. Validation: falls lie inside the duration, fps > 0, unique ids.
+  *Done when:* round-trip and validation tests pass.
+- [ ] **M1-03 CAUCAFall adapter** (M): parse the subject/activity folders and the per-frame label txt files into fall intervals in seconds. *Needs:* M1-01, M1-02.
+  *Done when:* unit test on a small fixture folder passes; clip and fall counts match the dataset's `Dataset details.xlsx`.
+- [ ] **M1-04 LE2i adapter** (M): parse the scenes and the official annotation files (fall start/end frames) into seconds; clips without a fall become ADL. Check against the official annotations rather than the v2-generated `labels.csv`/`events.csv`. *Needs:* M1-01, M1-02.
+  *Done when:* unit test passes; counts per scene printed and checked by hand.
+- [ ] **M1-05 MUVIM adapter** (M, optional, D3): only if MUVIM stays in scope.
+- [ ] **M1-06 Replay set** (M): copy the 24 self-recorded clips to `tests/assets/replay/` (LFS) and **annotate fall start/end times** for the 12 fall clips in `configs/datasets/replay.yaml`; the ADL clips have no falls.
+  *Done when:* adapter loads all 24 clips with labels; annotations double-checked by watching each clip.
+- [ ] **M1-07 Ingest and data report** (S): `sg-ml ingest` writes `data/index/clips.parquet`; `sg-ml report-data` prints clips, hours, falls, fall duration and fps per dataset. *Needs:* M1-03, M1-04.
+  *Done when:* the report is reviewed and saved to `docs/data-report.md`.
+- [ ] **M1-08 Pose model pinning** (S): script downloads `pose_landmarker_full.task` from a pinned URL and checks its sha256; the same file is copied to `apps/web/public/models/` at web build time.
+  *Done when:* the Python and web builds both use a file with the same hash.
+- [ ] **M1-09 Pose extraction** (L): `sg-ml extract-poses` runs PoseLandmarker in VIDEO mode with real video timestamps → `data/poses/<clip_id>.npz` (`t_ms, landmarks[T,33,3], visibility[T,33], presence[T]`). Cache key = (video sha, pose-model sha); multiprocessing; resumable; failures logged. *Needs:* M1-07, M1-08.
+  *Done when:* poses exist for all CAUCAFall + LE2i clips and a re-run skips them all.
+- [ ] **M1-10 Extraction QA** (S): per-clip detection rate and mean visibility; flag clips under a threshold; `sg-ml render-skeleton <clip>` writes an overlay video for spot checks.
+  *Done when:* flagged clips are reviewed and either fixed or excluded in config.
+- [ ] **M1-11 Splits** (M): grouped by subject (CAUCAFall) and by scene (LE2i), seeded; written to `configs/splits/<dataset>.yaml` and committed; split summary added to the data report. *Needs:* M1-07.
+  *Done when:* a leakage test shows no group in two splits, and each split has falls.
+- [ ] **M1-12 Synthetic fixture dataset** (M): generator for a few stick-figure clips (walk, sit, fall) as pose npz + index, for fast CI. *Needs:* M1-02.
+  *Done when:* the fixture loads through the same code as real data.
+
+## M2: Core and baseline model
+
+- [ ] **M2-01 `skeleton.py`** (S): 33-landmark enum, joint subsets, left/right mirror map, normalisation (hip centre, torso scale).
+  *Done when:* unit tests cover mirroring and normalisation invariance.
+- [ ] **M2-02 `preprocess.py`** (M): interpolate short gaps and mask long ones; resample to a fixed rate from real timestamps; optional smoothing.
+  *Done when:* property tests with jittered timestamps and dropped frames pass.
+- [ ] **M2-03 `features.py`** (M): window → model input (positions, velocities, visibility mask); a feature spec with an id stored in the bundle. *Needs:* M2-01, M2-02.
+  *Done when:* shape and determinism tests pass.
+- [ ] **M2-04 Window dataset** (M): torch `Dataset` that builds windows on the fly from poses + labels using `core`; label rule = overlap with a fall ≥ threshold; configurable window/stride. *Needs:* M1-09, M1-11, M2-03.
+  *Done when:* class counts are printed per split and a sample batch is plotted.
+- [ ] **M2-05 Augmentations** (S): mirror, scale, rotation, joint dropout, time warp, landmark jitter; each switchable in config.
+  *Done when:* tests confirm shapes and label preservation.
+- [ ] **M2-06 TCN model** (S): configurable depth/width/dropout, under 1M parameters.
+  *Done when:* forward test passes on CPU.
+- [ ] **M2-07 Training loop** (L): AdamW, cosine schedule, class balancing, early stopping on validation AUPRC, mixed precision on GPU, full seeding, best checkpoint saved. *Needs:* M2-04, M2-05, M2-06.
+  *Done when:* two runs with the same seed give the same metrics on CPU.
+- [ ] **M2-08 Run folders** (S): `runs/<timestamp>-<name>/` with resolved config, git sha, data index hash, environment info, logs and `metrics.json`.
+- [ ] **M2-09 `AlertPolicy`** (M): streaming `update(t, p)` with EMA, k-of-n over threshold, hysteresis, minimum event duration and cooldown; returns state and event start/end; pure Python/numpy.
+  *Done when:* table-driven tests cover every transition and edge case (gaps, out-of-order timestamps).
+- [ ] **M2-10 `StreamScorer`** (M): consumes frames, keeps a ring buffer, emits a score every stride through any `predict(window)` callable, so the same code runs offline with torch and online with ONNX. *Needs:* M2-02, M2-03.
+  *Done when:* offline batch scoring and streaming give identical scores.
+- [ ] **M2-11 Calibration** (S): temperature scaling on validation; ECE before and after.
+- [ ] **M2-12 Policy fitting** (M): stream every validation clip through `StreamScorer` + `AlertPolicy`; grid search; objective from config; writes three presets (high sensitivity / balanced / low false alarm). *Needs:* M2-09, M2-10, M2-11.
+  *Done when:* presets are written with their validation metrics.
+- [ ] **M2-13 Event metrics** (M): matching rule (alert within the fall interval plus tolerances), event recall, precision, false alerts per hour of ADL, detection delay.
+  *Done when:* unit tests on hand-built timelines pass.
+- [ ] **M2-14 Evaluation** (M): `sg-ml evaluate` on test splits and cross-dataset pairs → `report.md` (tables, PR curve, example timelines) + `metrics.json`. *Needs:* M2-12, M2-13.
+- [ ] **M2-15 Experiment configs** (S): `caucafall_tcn.yaml`, `le2i_tcn.yaml`, `mixed_tcn.yaml`.
+- [ ] **M2-16 Pipeline smoke test in CI** (S): fixture dataset → ingest → 1 epoch → calibrate → policy → evaluate, in under 1 minute. *Needs:* M1-12, M2-14.
+- [ ] **M2-17 Baseline runs and tuning** (L): train the three configs, compare with the gates in PLAN.md §8, small sweep on window length, width and augmentation.
+  *Done when:* a chosen run is documented in `docs/experiments.md`.
+
+## M3: Model bundle and runtime
+
+- [ ] **M3-01 Bundle schema** (S): pydantic `bundle.yaml`: version, created, input spec (rate, window, stride, joints, feature spec id), pose-model sha, temperature, policy presets, metrics, provenance.
+- [ ] **M3-02 ONNX export** (S): pinned opset, dynamic batch. *Needs:* M2-17, M3-01.
+  *Done when:* the torch vs ONNX parity test passes (max |Δp| < 1e-5).
+- [ ] **M3-03 `OnnxModel`** (S): runner in `core` behind the optional extra.
+- [ ] **M3-04 Bundle validation** (S): `sg-ml validate-bundle` loads the bundle and checks a stored golden input/output pair.
+- [ ] **M3-05 Model card** (S): generated `MODEL_CARD.md` (data, splits, metrics, limitations).
+- [ ] **M3-06 Replay evaluation through the runtime** (M): extract poses for the 24 replay clips, stream them through `StreamScorer` + `OnnxModel` + `AlertPolicy`, output a per-clip table. *Needs:* M1-06, M3-03.
+  *Done when:* the replay gate is met (more than 22/24, 0 missed falls) or the gap is documented and M2-17 is revisited.
+- [ ] **M3-07 Promote** (S): `sg-ml promote runs/<id>` checks the gates, then copies the bundle to `models/`.
+- [ ] **M3-08 Test bundle** (S): a tiny fixture bundle committed for API and e2e tests.
+
+## M4: API
+
+- [ ] **M4-01 App factory** (S): `create_app(settings)`, pydantic-settings, structured JSON logs, error handlers, CORS.
+- [ ] **M4-02 Database** (M): SQLAlchemy models (users, settings, caregivers, events, event skeleton clips, notification outbox); Alembic initial migration.
+  *Done when:* migrations run on both SQLite and Postgres in CI.
+- [ ] **M4-03 Auth** (M, D1): admin user created from env on first start; login/logout; cookie session; guards on routes and the WebSocket.
+  *Done when:* unauthenticated requests get 401, including the WS.
+- [ ] **M4-04 Model loading** (S): load the bundle from `MODEL_BUNDLE_PATH` at startup; `GET /api/model`. *Needs:* M3-08.
+- [ ] **M4-05 Sessions** (M): registry with create/close, idle timeout and memory limits; one `SessionPipeline` per session. *Needs:* M2-10, M3-03.
+- [ ] **M4-06 WebSocket stream** (L): versioned message schemas (frames, batched frames, ping / status, event, error); drops stale frames under load; reconnect resumes the session. *Needs:* M4-05.
+  *Done when:* integration tests cover normal flow, reconnect and malformed messages.
+- [ ] **M4-07 Event creation** (M): a policy event start creates an event row with a skeleton clip (seconds before and after), which is completed when the event ends.
+- [ ] **M4-08 Events API** (S): list (filters, pagination), detail, skeleton, `PATCH` review status.
+- [ ] **M4-09 Settings and caregivers API** (S): sensitivity preset applies to new sessions.
+- [ ] **M4-10 Notifications** (M): outbox worker, Telegram client, one delivery per event and channel, retry with backoff, `POST /api/notifications/test`.
+  *Done when:* a fault-injection test shows a failing Telegram never slows or breaks scoring.
+- [ ] **M4-11 OpenAPI → web types** (S): export script plus `openapi-typescript`; a CI check fails if the generated types are stale.
+- [ ] **M4-12 Latency benchmark** (S): script driving N concurrent sessions.
+  *Done when:* p95 scoring step < 50 ms on the target instance size.
+
+## M5: Web
+
+- [ ] **M5-01 App shell** (M): router, layout, navigation, login page, API client with TanStack Query, error boundaries. *Needs:* M4-03, M4-11.
+- [ ] **M5-02 Pose worker** (M): PoseLandmarker in a Web Worker (VIDEO mode), model from `public/models`, GPU delegate with CPU fallback, FPS readout. *Needs:* M1-08.
+  *Done when:* it runs at ≥ 15 FPS on a mid-range laptop in Chrome and Safari.
+- [ ] **M5-03 Frame sources** (M): camera (device picker) and video file/bundled clip using `requestVideoFrameCallback` with real timestamps.
+- [ ] **M5-04 Monitor state machine and WS client** (M): `idle → starting → running → stopping`, reconnect with backlog limit. *Needs:* M4-06, M5-02, M5-03.
+  *Done when:* Vitest covers every transition.
+- [ ] **M5-05 Monitor UI** (M): video with skeleton overlay, status badge, probability timeline, model info and current preset.
+- [ ] **M5-06 Replay tab** (S): bundled demo clips plus local file selection (the file never leaves the browser).
+- [ ] **M5-07 Events page** (M): list with filters, detail with skeleton player, confirm / false-alarm actions.
+- [ ] **M5-08 Dashboard** (S): monitoring status, today's events, backend health.
+- [ ] **M5-09 Settings page** (S): caregivers, notification toggle and test button, sensitivity preset.
+- [ ] **M5-10 Polish** (S): responsive layout, keyboard and screen-reader pass, consistent design tokens.
+- [ ] **M5-11 End-to-end test** (M): Playwright against the real API with the fixture bundle: the fall clip creates an event and the ADL clip creates none. *Needs:* M5-06, M3-08.
+  *Done when:* it runs green in CI.
+
+## M6: Ship
+
+- [ ] **M6-01 Images** (S): `Dockerfile.api` (slim, onnxruntime, non-root user) and static web build.
+- [ ] **M6-02 Compose** (S): `compose.yaml` with api + web + postgres.
+  *Done when:* `docker compose up` gives a working stack from a fresh clone.
+- [ ] **M6-03 Cloud deploy** (M, D5): Render blueprint with API service, static site, Postgres, env vars, health check, migrations on deploy.
+- [ ] **M6-04 Model delivery** (S): deploy pulls the promoted bundle (LFS or a release asset) by version.
+- [ ] **M6-05 Observability** (S): request logs, scoring latency metrics, error reporting.
+- [ ] **M6-06 Security pass** (S): secrets only in env, login rate limit, strict CORS, WS auth, `pip-audit` and `npm audit` in CI.
+- [ ] **M6-07 Documentation** (M): README quick start, architecture, runbook (deploy, rotate secrets, promote a model) and a data guide (how to obtain each dataset).
+- [ ] **M6-08 Release v3.0.0** (S): tag and changelog.
+  *Done when:* the deployed instance passes the Playwright replay test.
+- [ ] **M6-09 Retire v2** (S): decide how v3 becomes the default branch (for example, rename `main` to `legacy/v2` and push `rebuild/v3` as `main`).

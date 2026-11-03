@@ -1,0 +1,11 @@
+{
+  "pythonVersion": "3.12",
+  "venvPath": ".",
+  "venv": ".venv",
+  "include": ["packages", "apps/api"],
+  "exclude": ["**/__pycache__", "**/.venv", "apps/web", "data", "runs", "models"],
+  "extraPaths": ["packages/core/src", "packages/ml/src", "apps/api/src"],
+  "typeCheckingMode": "standard",
+  "strict": ["packages/core/src", "apps/api/src"],
+  "reportMissingModuleSource": "none"
+}

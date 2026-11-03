@@ -1,0 +1,61 @@
+[project]
+name = "safe-guard"
+version = "0.0.0"
+description = "Safe Guard v3 workspace root (not a distributable package)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "safe-guard-core",
+    "safe-guard-ml",
+    "safe-guard-api",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.6",
+    "pyright>=1.1.380",
+    "pre-commit>=3.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/core", "packages/ml", "apps/api"]
+
+[tool.uv.sources]
+safe-guard-core = { workspace = true }
+safe-guard-ml = { workspace = true }
+safe-guard-api = { workspace = true }
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["packages/core/src", "packages/ml/src", "apps/api/src"]
+extend-exclude = ["apps/web", "data", "runs", "models"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "SIM",      # simplify
+    "N",        # naming
+    "RUF",      # ruff-specific
+    "PT",       # pytest style
+]
+ignore = [
+    "N806",     # allow upper-case array names such as X, T, V in numeric code
+    "N803",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["safe_guard_core", "safe_guard_ml", "safe_guard_api"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+addopts = ["--import-mode=importlib", "-ra"]
+testpaths = ["packages/core/tests", "packages/ml/tests", "apps/api/tests"]

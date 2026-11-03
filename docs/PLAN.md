@@ -211,7 +211,7 @@ Product:
 
 ## 9. Milestones
 
-Each milestone ends with green CI and a short demo note in `docs/`.
+Each milestone ends with green CI and a short demo note in `docs/`. The task-level breakdown (80 tasks with sizes, dependencies and done-when checks) is in [TASKS.md](TASKS.md).
 
 | # | Milestone | Main deliverables | Done when |
 |---|---|---|---|
