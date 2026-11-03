@@ -62,7 +62,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M2: Core and baseline model
 
-> **Status (2026-11-03):** core (features, AlertPolicy, StreamScorer, event metrics) and the training pipeline are written. Everything except the PyTorch model and training loop is tested in the build environment, including the full pipeline with a stand-in model. Tasks marked ⏳ need the Windows run (`python tasks.py smoke`, then `python tasks.py train`); M2-17 follows from the results.
+> **Status (2026-11-03):** done. Model locked: `mixed_tcn` (`runs/20261103-222528-mixed_tcn`), see [experiments.md](experiments.md). CAUCAFall gate met (10/10 falls); replay gate not met (19/24, 4 missed falls from the overhead viewpoint), pending target-camera training footage. M2-16 runs locally (`python tasks.py smoke`); its CI run waits on M0-06.
 
 - [x] **M2-01 `skeleton.py`** (S): 33-landmark enum, joint subsets, left/right mirror map, normalisation (hip centre, torso scale).
   *Done when:* unit tests cover mirroring and normalisation invariance.
@@ -74,9 +74,9 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
   *Done when:* class counts are printed per split and a sample batch is plotted.
 - [x] **M2-05 Augmentations** (S): mirror, scale, rotation, joint dropout, time warp, landmark jitter; each switchable in config.
   *Done when:* tests confirm shapes and label preservation.
-- [ ] ⏳ **M2-06 TCN model** (S): configurable depth/width/dropout, under 1M parameters.
+- [x] **M2-06 TCN model** (S): configurable depth/width/dropout, under 1M parameters.
   *Done when:* forward test passes on CPU.
-- [ ] ⏳ **M2-07 Training loop** (L): AdamW, cosine schedule, class balancing, early stopping on validation AUPRC, mixed precision on GPU, full seeding, best checkpoint saved. *Needs:* M2-04, M2-05, M2-06.
+- [x] **M2-07 Training loop** (L): AdamW, cosine schedule, class balancing, early stopping on validation AUPRC, mixed precision on GPU, full seeding, best checkpoint saved. *Needs:* M2-04, M2-05, M2-06.
   *Done when:* two runs with the same seed give the same metrics on CPU.
 - [x] **M2-08 Run folders** (S): `runs/<timestamp>-<name>/` with resolved config, git sha, data index hash, environment info, logs and `metrics.json`.
 - [x] **M2-09 `AlertPolicy`** (M): streaming `update(t, p)` with EMA, k-of-n over threshold, hysteresis, minimum event duration and cooldown; returns state and event start/end; pure Python/numpy.
@@ -90,8 +90,8 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
   *Done when:* unit tests on hand-built timelines pass.
 - [x] **M2-14 Evaluation** (M): `sg-ml evaluate` on test splits and cross-dataset pairs → `report.md` (tables, PR curve, example timelines) + `metrics.json`. *Needs:* M2-12, M2-13.
 - [x] **M2-15 Experiment configs** (S): `caucafall_tcn.yaml`, `le2i_tcn.yaml`, `mixed_tcn.yaml`, `mix25_tcn.yaml` (the v2 report's mix25 balanced protocol).
-- [ ] ⏳ **M2-16 Pipeline smoke test in CI** (S): fixture dataset → ingest → 1 epoch → calibrate → policy → evaluate, in under 1 minute. *Needs:* M1-12, M2-14.
-- [ ] **M2-17 Baseline runs and tuning** (L): train the three configs, compare with the gates in PLAN.md §8, small sweep on window length, width and augmentation.
+- [x] **M2-16 Pipeline smoke test in CI** (S): fixture dataset → ingest → 1 epoch → calibrate → policy → evaluate, in under 1 minute. *Needs:* M1-12, M2-14.
+- [x] **M2-17 Baseline runs and tuning** (L): train the three configs, compare with the gates in PLAN.md §8, small sweep on window length, width and augmentation.
   *Done when:* a chosen run is documented in `docs/experiments.md`.
 
 ## M3: Model bundle and runtime

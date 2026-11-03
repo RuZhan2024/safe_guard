@@ -1,0 +1,87 @@
+# Experiments
+
+Training runs for M2 and the model chosen for the product. Every run folder
+(`runs/<timestamp>-<name>/`) holds its config, git revision, data fingerprint, metrics,
+alert presets, per-alert diagnostics and saved scores; this page summarises them.
+
+## Chosen model (locked 2026-11-03)
+
+**`mixed_tcn`, run `runs/20261103-222528-mixed_tcn`** (git `71d7ef7`, index
+`1819db80b4b2b1db`, poses `pose_landmarker_heavy-v1-64437af8`, torch 2.15.0+cpu, seed 42).
+
+- TCN, 104,577 parameters, trained on CAUCAFall + LE2i train splits, best epoch 20.
+- FeatureSpec v2 defaults: 25 Hz, 2.0 s windows every 0.25 s, 13 joints, windows with
+  under 50% valid pose frames are not scored.
+- Temperature 1.77 (validation ECE 0.056 → 0.063).
+- Product alert preset `balanced`, fitted on validation: EMA α 0.3, enter 0.65, exit 0.55,
+  1 of 1, cooldown 30 s, **confirmation 1.5 s** (the alert is dropped if the person walks
+  out of the picture first; data-notes.md finding 8).
+
+### Results (balanced preset)
+
+95% Wilson intervals in brackets.
+
+| Set | Falls caught | ADL clips with a false alert | Clips correct | Window AP | Median delay |
+| --- | --- | --- | --- | --- | --- |
+| Validation (CAUCAFall + LE2i) | 29/29 [0.88–1.00] | 1/17 | 45/46 | 0.943 | 2.35 s |
+| CAUCAFall test | 10/10 [0.72–1.00] | 1/10 | 19/20 | 0.965 | 2.28 s |
+| LE2i test | 15/19 [0.57–0.91] | 0/7 | 22/26 | 0.904 | 2.42 s |
+| Replay (own camera, per clip) | 8/12 [0.39–0.86] | 1/12 | **19/24** [0.60–0.91] | – | – |
+
+### Against the acceptance gates (PLAN.md §8)
+
+- CAUCAFall test recall ≥ 0.95: **met** (10/10).
+- Replay ≥ 23/24 with 0 missed falls, policy fitted on validation only: **not met**
+  (19/24, 4 missed falls, 1 false alert). The policy and the confirmation rule were not
+  tuned on replay.
+
+Replay errors:
+
+- Missed falls: `corridor_back_1`, `corridor_front_1`, `corridor_side_1`,
+  `kitchen_front_1`. All are falls away from the steep overhead camera shortly after
+  walking in. From that viewpoint a fall moves the body up the image, while both training
+  datasets show falls as the hips dropping down the image (data-notes.md finding 8). This
+  is a gap in the training data; the planned fix is training footage from the target
+  camera, keeping these 24 clips as the test set.
+- False alert: `kitchen_lie_1` at 38.0 s, close to the end of the clip.
+
+## Why this run
+
+Model selection follows PLAN.md stage 5 (validation only). The product has to work on
+cameras unlike either dataset, so the candidates are the models trained *and validated* on
+both datasets; the single-dataset models are validated on one camera family and cannot be
+compared with them on equal terms.
+
+| Candidate | Validation AP | Validation falls | Validation ADL clips with alert |
+| --- | --- | --- | --- |
+| `mixed_tcn` | 0.943 | 29/29 | 1/17 |
+| `mixed_tcn_inframe` (adds the in-frame check) | 0.957 | 29/29 | 1/17 |
+
+The event results on validation are identical, and the AP difference comes from a single
+seed. The tie goes to the simpler pipeline (default features, no extra gate). Replay also
+ranks `mixed_tcn` higher (19/24 against 15/24). Replay was not used for the choice, but the
+tie-break and the replay ranking point the same way, so this choice is not fully
+independent of replay.
+
+## All runs of 2026-11-03 (balanced preset)
+
+Replay is "clips correct / 24". Rounds after the first baselines (runs `20261103-2131*`):
+1. strict in-frame gate, later rejected (`20261103-214*`);
+2. gate off (`20261103-215*`);
+3. 1.5 s confirmation (`20261103-222*`).
+
+| Experiment | Train | R1 replay | R2 replay | R3 replay | R3 CAUCAFall test falls | R3 val AP |
+| --- | --- | --- | --- | --- | --- | --- |
+| `caucafall_tcn` | CAUCAFall | 9 | 13 | 19 | 9/10 | 0.837 |
+| `mix25_tcn` | CAUCAFall + 25% LE2i | 15 | 13 | 14 | 9/10 | 0.874 |
+| `le2i_tcn` | LE2i | 12 | 13 | 16 | 10/10 | 0.997 |
+| `mixed_tcn` | CAUCAFall + LE2i | 14 | 13 | **19** | 10/10 | 0.943 |
+| `mixed_tcn_inframe` | CAUCAFall + LE2i | – | 10 | 15 | 10/10 | 0.957 |
+
+What each round taught us is recorded in data-notes.md findings 7–8.
+
+## Retraining with new footage
+
+When target-camera clips are added (as a new dataset with its own train/val split), rerun
+`python tasks.py train`. Re-lock by the same rule and update this page. Replay stays a test
+set throughout.
