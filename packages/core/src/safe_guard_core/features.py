@@ -7,10 +7,12 @@ identical features (see :mod:`safe_guard_core.runtime`).
 
 Steps:
 
-0. **Usable frames**: a frame counts only if a person was detected *and* most of the core
-   body (shoulders, hips, knees, ankles) is visible inside the image. A body cut off by
-   the frame edge (someone walking under the camera or out of view) gives misleading
-   poses, so such frames are treated as missing.
+0. **Usable frames**: a frame counts if a person was detected. Optionally
+   (``min_core_in_frame > 0``) it also needs that share of the core body (shoulders,
+   hips, knees, ankles) inside the image, with visibility of at least
+   ``min_core_visibility``: a body cut off by the frame edge gives misleading poses. Off
+   by default: with visibility 0.5 it also discarded people lying on the floor (MediaPipe
+   reports low visibility for lying poses), which cost recall on validation.
 1. **Resample** the usable frames onto a fixed grid of ``rate_hz`` ending at ``end_ms``.
    Gaps up to ``max_gap_s`` between detections are linearly interpolated; after the last
    detection the pose is held for up to ``hold_s``. Other grid points are marked invalid.
@@ -67,8 +69,8 @@ class FeatureSpec(BaseModel):
     max_gap_s: float = Field(default=0.5, ge=0)
     hold_s: float = Field(default=0.2, ge=0)
     joints: tuple[int, ...] = BODY13
-    min_core_in_frame: float = Field(default=0.75, ge=0, le=1)
-    min_core_visibility: float = Field(default=0.5, ge=0, le=1)
+    min_core_in_frame: float = Field(default=0.0, ge=0, le=1)
+    min_core_visibility: float = Field(default=0.0, ge=0, le=1)
     edge_margin: float = Field(default=0.01, ge=0, lt=0.5)
     min_valid_fraction: float = Field(default=0.5, ge=0, le=1)
 
@@ -106,6 +108,8 @@ def usable_frames(seq: PoseSequence, spec: FeatureSpec) -> BoolArray:
     """Frames with a detected person whose core body is visible inside the image."""
     if len(seq) == 0:
         return np.zeros((0,), dtype=np.bool_)
+    if spec.min_core_in_frame <= 0:
+        return seq.presence > 0
     core = list(CORE_JOINTS)
     xy = seq.landmarks[:, core, :2]
     m = spec.edge_margin

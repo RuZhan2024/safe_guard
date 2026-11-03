@@ -1,0 +1,13 @@
+# As mixed_tcn, plus the in-frame check without a visibility requirement: a frame is used
+# only if at least 6 of 8 core joints lie inside the image. Tests whether ignoring bodies
+# cut off by the frame edge helps on validation without discarding lying poses.
+name: mixed_tcn_inframe
+seed: 42
+description: mixed_tcn with the in-frame core-joint check (no visibility requirement).
+data:
+  train: [caucafall, le2i]
+  val: [caucafall, le2i]
+  test: [caucafall, le2i, replay]
+features:
+  min_core_in_frame: 0.75
+  min_core_visibility: 0.0

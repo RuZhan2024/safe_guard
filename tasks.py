@@ -257,7 +257,7 @@ def task_poses() -> None:
     print(f"\nPoses done. Logs are in {LOGS}.")
 
 
-EXPERIMENTS = ("caucafall_tcn", "mix25_tcn", "le2i_tcn", "mixed_tcn")
+EXPERIMENTS = ("caucafall_tcn", "mix25_tcn", "le2i_tcn", "mixed_tcn", "mixed_tcn_inframe")
 
 
 def task_train() -> None:

@@ -122,10 +122,12 @@ def test_body_cut_off_by_the_frame_is_not_usable() -> None:
     vis = seq.visibility.copy()
     vis[:4, L.LEFT_HIP] = 0.1  # one hidden joint is tolerated
     cut = PoseSequence(seq.t_ms, lms, vis, seq.presence)
-    usable = usable_frames(cut, SPEC)
+    assert usable_frames(cut, SPEC).all()  # the in-frame check is off by default
+    gated = SPEC.model_copy(update={"min_core_in_frame": 0.75, "min_core_visibility": 0.5})
+    usable = usable_frames(cut, gated)
     assert usable[:8].all()
     assert not usable[8:].any()
-    early = window_features(cut, 700, SPEC, 1.0)
-    late = window_features(cut, 1400, SPEC, 1.0)  # only frames 5-7 usable, then held 0.15 s
-    assert scorable(early, SPEC)
-    assert not scorable(late, SPEC)
+    early = window_features(cut, 700, gated, 1.0)
+    late = window_features(cut, 1400, gated, 1.0)  # only frames 5-7 usable, then held 0.15 s
+    assert scorable(early, gated)
+    assert not scorable(late, gated)

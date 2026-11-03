@@ -36,7 +36,9 @@ MUVIM (297 fall and 99 non-fall recordings) is on disk but not ingested; see ADR
    - the missed falls (`*_1` clips) happen within the first ~4 s while the person enters from under the camera, so the descent is never seen with a whole body;
    - one run alerted on windows with no pose at all (score 0.47 with a low threshold).
 
-   Fix (FeatureSpec v2, applied in training and in the product alike): a frame is usable only if at least 6 of the 8 core joints (shoulders, hips, knees, ankles) are visible inside the image; a window with fewer than 50% valid frames is not scored (score 0, never an alert) and not trained on.
+   Kept (FeatureSpec v2, training and product alike): a window with fewer than 50% valid frames is not scored (score 0, never an alert) and not trained on.
+
+   Tried and rejected on validation: also requiring 6 of 8 core joints *visible (≥ 0.5) inside* the image. MediaPipe reports low visibility for people lying down, so the rule discarded the lying part of real falls: 40% of CAUCAFall training windows became unusable, CAUCAFall validation AP fell from 0.86 to 0.69, and CAUCAFall test falls caught fell from 9/10 to 7/10. The check is now off by default; `mixed_tcn_inframe` tests the in-frame part without the visibility requirement. Replay results are not used to choose between these variants (they stay a test set).
 
 ## Splits
 
