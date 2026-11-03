@@ -148,6 +148,25 @@ def _install_uv() -> None:
     )
 
 
+def _repair_opencv() -> None:
+    """Reinstall OpenCV if `cv2` is broken.
+
+    Two OpenCV distributions share the `cv2` folder; uninstalling one deletes files the
+    other needs. The project uses only `opencv-contrib-python` (via mediapipe).
+    """
+    if DRY_RUN:
+        return
+    probe = subprocess.run(
+        [*_uv(), "run", "python", "-c", "import cv2; cv2.VideoCapture"],
+        cwd=ROOT,
+        capture_output=True,
+        check=False,
+    )
+    if probe.returncode != 0:
+        print("OpenCV (cv2) is broken in .venv: reinstalling opencv-contrib-python...")
+        uv("sync", "--all-packages", "--reinstall-package", "opencv-contrib-python")
+
+
 def task_setup() -> None:
     """Install uv if missing, sync .venv (Python 3.12) and web packages, then run all checks."""
     try:
@@ -155,6 +174,7 @@ def task_setup() -> None:
     except TaskError:
         _install_uv()
     uv("sync", "--all-packages")
+    _repair_opencv()
     # `npm install` (not `npm ci`) so a changed package.json updates the lock file locally;
     # CI uses `npm ci` against the committed lock.
     npm("install")
