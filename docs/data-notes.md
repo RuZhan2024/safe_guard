@@ -23,6 +23,12 @@ MUVIM (297 fall and 99 non-fall recordings) is on disk but not ingested; see ADR
 5. **CAUCAFall quirks handled in the adapter:** two folders name their label files differently (`cfs1-00001.txt` rather than `cas100001.txt`); a few folders contain duplicate label files with a letter suffix (ignored); label files can outnumber video frames by one (fall end clamped to the video length).
 6. **Replay fall times are missing.** The 12 replay fall clips have no start and end times yet, so the index currently holds only the 12 ADL clips. Task M1-06: fill in `fall_start_s` and `fall_end_s` in `configs/datasets/replay.yaml`.
 
+7. **MediaPipe often loses people lying on the floor in CAUCAFall.** Pose extraction (MediaPipe Pose Landmarker full, 2026-11-03) detected a person in 87% of CAUCAFall frames, 89% of LE2i and 74% of replay frames. Around the fall onset (1 s before to 2 s after), 9 of 50 CAUCAFall falls and 7 of 96 LE2i falls have under 70% detection; `caucafall/s08/fall_forward` has none at all. Spot checks show a different cause per dataset:
+   - CAUCAFall: the person is clearly visible lying on the floor, but the overhead, wide-angle camera view defeats the pose model. This hits exactly the moments that matter.
+   - Replay corridor clips: the person is mostly far away or out of frame, which is harmless.
+
+   Because the browser uses the same model, the product will see the same gaps. Before training (M2), compare pose settings on the low-detection fall clips: lower detection and presence thresholds, and the `heavy` model. If neither helps enough, M2 treats "pose lost right after a fast descent" as part of the input (the presence mask is already a model input).
+
 ## Splits
 
 Committed in `configs/splits/`. CAUCAFall: train S03, S04, S06–S09; val S05, S10; test S01, S02 (seed 42). LE2i: stratified by fall / no fall, 78 / 26 / 26 clips. Replay: all test.

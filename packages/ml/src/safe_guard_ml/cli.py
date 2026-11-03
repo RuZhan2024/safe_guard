@@ -95,7 +95,7 @@ def report_data(
     index = ClipIndex.read_jsonl(data_dir / "index" / "clips.jsonl")
     text = data_report(index)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text, encoding="utf-8")
+    out.write_text(text, encoding="utf-8", newline="\n")
     typer.echo(text)
     typer.echo(f"wrote {out}")
 

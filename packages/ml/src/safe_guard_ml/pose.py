@@ -67,7 +67,7 @@ def record_sha256(config_path: Path, sha: str) -> None:
     new, n = re.subn(r"(?m)^(\s*sha256:)\s*(null|~)?\s*$", rf"\1 {sha}", text, count=1)
     if n != 1:
         raise ValueError(f"could not find an empty `sha256:` entry in {config_path}")
-    config_path.write_text(new, encoding="utf-8")
+    config_path.write_text(new, encoding="utf-8", newline="\n")
 
 
 def fetch_pose_model(config_path: Path, data_dir: Path) -> tuple[Path, str]:
