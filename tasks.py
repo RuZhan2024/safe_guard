@@ -83,17 +83,16 @@ def npm(*args: str) -> None:
 
 # ----------------------------------------------------------------------------- tasks
 def task_setup() -> None:
-    """Install uv if missing, create .venv (Python 3.12) with all packages, install web packages."""
+    """Install uv if missing, sync .venv (Python 3.12) and web packages, then run all checks."""
     try:
         _uv()
     except TaskError:
         print("uv not found: installing it with pip (user install)...")
         run([sys.executable, "-m", "pip", "install", "--user", "--upgrade", "uv"])
     uv("sync", "--all-packages")
-    if (WEB / "package-lock.json").exists():
-        npm("ci")
-    else:
-        npm("install")
+    # `npm install` (not `npm ci`) so a changed package.json updates the lock file locally;
+    # CI uses `npm ci` against the committed lock.
+    npm("install")
     task_check()
     print("\nSetup complete.")
 
