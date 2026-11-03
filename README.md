@@ -22,7 +22,7 @@ docs/           plan, tasks, architecture, ADRs
 
 - Python 3.10+ to run `tasks.py` (uv then installs Python 3.12 for the project)
 - [uv](https://docs.astral.sh/uv/) (installed automatically by `python tasks.py setup` if missing)
-- Node.js 22 and npm
+- Node.js 24 LTS and npm (22 also works)
 - Git LFS
 
 ## Quick start

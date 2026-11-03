@@ -11,8 +11,9 @@ dependencies = [
     "pyarrow>=16",
     "pyyaml>=6.0",
     "typer>=0.12",
+    # mediapipe brings opencv-contrib-python (cv2); do not add another OpenCV package,
+    # two distributions both providing cv2 conflict.
     "mediapipe>=0.10.14",
-    "opencv-python-headless>=4.10",
 ]
 
 [project.scripts]

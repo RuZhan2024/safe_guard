@@ -22,6 +22,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+# The uv cache and the project are often on different drives on Windows, where hardlinks fail.
+os.environ.setdefault("UV_LINK_MODE", "copy")
 WEB = ROOT / "apps" / "web"
 DRY_RUN = False
 
@@ -151,6 +153,11 @@ def task_check() -> None:
     task_test()
 
 
+def task_audit() -> None:
+    """Report known vulnerabilities in web dependencies (npm audit)."""
+    npm("audit")
+
+
 def task_build() -> None:
     """Production build of the web app."""
     npm("run", "build")
@@ -168,6 +175,7 @@ TASKS: dict[str, Callable[[], None]] = {
     "test-web": task_test_web,
     "check": task_check,
     "build": task_build,
+    "audit": task_audit,
 }
 
 
