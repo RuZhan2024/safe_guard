@@ -20,29 +20,22 @@ docs/           plan, tasks, architecture, ADRs
 
 ## Prerequisites
 
-- [uv](https://docs.astral.sh/uv/) 0.5 or newer (installs Python 3.12 for you)
+- Python 3.10+ to run `tasks.py` (uv then installs Python 3.12 for the project)
+- [uv](https://docs.astral.sh/uv/) (installed automatically by `python tasks.py setup` if missing)
 - Node.js 22 and npm
-- GNU make (on Windows use Git Bash, which ships with Git for Windows)
 - Git LFS
 
 ## Quick start
 
+The same commands work in PowerShell, macOS and Linux. `tasks.py` uses only the standard library, so any Python 3.10+ can run it, even before the project environment exists:
+
 ```bash
-make setup      # .venv with Python 3.12 + all packages, and web dependencies
-make check      # lint, type-check and unit tests (the same as CI)
-make dev        # web dev server on http://localhost:5173
+python tasks.py setup    # installs uv if missing, creates .venv (Python 3.12), installs web packages, runs checks
+python tasks.py check    # lint, type-check and unit tests (the same as CI)
+python tasks.py dev      # web dev server on http://localhost:5173
 ```
 
-Run `make help` to list every target.
-
-On Windows without make, the equivalent commands are:
-
-```powershell
-uv sync --all-packages
-npm --prefix apps/web install
-uv run ruff check . ; uv run pyright ; uv run pytest
-npm --prefix apps/web run lint ; npm --prefix apps/web run typecheck ; npm --prefix apps/web test
-```
+Run `python tasks.py --help` to list every task; add `--dry-run` to see the commands without running them.
 
 ## Configuration
 

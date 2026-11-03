@@ -11,18 +11,18 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M0: Foundation
 
-> **Status (2026-11-03):** all M0 files are written. The checks marked ⏳ need `make setup` on a machine with internet access (package downloads were blocked in the build environment), which also creates `uv.lock` and `apps/web/package-lock.json`. Commit both lock files afterwards.
+> **Status (2026-11-03):** all M0 files are written. The checks marked ⏳ need `python tasks.py setup` on a machine with internet access (package downloads were blocked in the build environment), which also creates `uv.lock` and `apps/web/package-lock.json`. Commit both lock files afterwards.
 
 - [ ] ⏳ **M0-01 Python workspace** (S): root `pyproject.toml` as a `uv` workspace with members `packages/core`, `packages/ml`, `apps/api`; `.python-version` = 3.12; `uv.lock` committed.
   *Done when:* `uv sync` succeeds on Windows and Linux.
 - [ ] ⏳ **M0-02 Package skeletons** (S): `safe_guard_core`, `safe_guard_ml`, `safe_guard_api` in `src/` layout, each with `__init__.py` (version) and one passing test. `core` depends only on numpy + pydantic; `onnxruntime` is an optional extra. *Needs:* M0-01.
   *Done when:* `uv run pytest` runs 3 tests green.
 - [ ] ⏳ **M0-03 Lint and types** (S): ruff (lint + format) and pyright configs; strict mode for `core` and `api`, basic for `ml`.
-  *Done when:* `make lint typecheck` is clean.
+  *Done when:* `python tasks.py lint` and `python tasks.py typecheck` are clean.
 - [ ] ⏳ **M0-04 Web skeleton** (S): Vite + React 19 + TypeScript strict in `apps/web`; ESLint, Prettier, Vitest; `.nvmrc` = 22.
   *Done when:* `npm run lint && npm run typecheck && npm test && npm run build` pass.
-- [ ] ⏳ **M0-05 Task runner** (S): `Makefile` with `setup, dev, test, lint, typecheck, fmt, pipeline-smoke, build, e2e`. Check that it runs on your Windows setup (Git Bash); if not, switch to `just`.
-  *Done when:* `make setup && make test` works from a fresh clone.
+- [ ] ⏳ **M0-05 Task runner** (S): `tasks.py` (standard library only, works in PowerShell without make) with `setup, lock, dev, lint, fmt, typecheck, test, check, build`; later milestones add `pipeline-smoke` and `e2e`.
+  *Done when:* `python tasks.py setup` works from a fresh clone on Windows.
 - [ ] ⏳ **M0-06 CI** (S): `.github/workflows/ci.yml` with jobs `python` (lint, typecheck, test) and `web` (lint, typecheck, test, build); uv and npm caching. *Needs:* M0-03, M0-04.
   *Done when:* CI is green on a pull request.
 - [x] **M0-07 Pre-commit** (S, optional): ruff, prettier, end-of-file and large-file checks.

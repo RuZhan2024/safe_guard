@@ -13,5 +13,5 @@ The baseline model (a TCN under 1M parameters on pose sequences) is small enough
 - The API never depends on PyTorch; it serves ONNX (see PLAN.md §3).
 
 ## Consequences
-- `make setup` stays fast; GPU users run `uv sync --all-packages --extra cuda`.
+- `python tasks.py setup` stays fast; GPU users run `uv sync --all-packages --extra cuda`.
 - To confirm: whether a CUDA-capable GPU is available on the training machine.

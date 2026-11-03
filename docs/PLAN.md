@@ -123,7 +123,7 @@ Key decisions:
 ├── deploy/                 Dockerfile.api, Dockerfile.web, compose.yaml, render.yaml
 ├── docs/                   PLAN.md, architecture.md, decisions/ (ADRs), runbook.md
 ├── pyproject.toml          uv workspace (core, ml, api)
-├── Makefile                setup, dev, test, lint, typecheck, pipeline, build
+├── tasks.py                cross-platform task runner: setup, dev, lint, typecheck, test, check, build
 └── .github/workflows/      ci.yml
 ```
 
@@ -215,7 +215,7 @@ Each milestone ends with green CI and a short demo note in `docs/`. The task-lev
 
 | # | Milestone | Main deliverables | Done when |
 |---|---|---|---|
-| M0 | Foundation | uv workspace, packages skeleton, Vite app skeleton, Makefile, CI, ADRs for D1–D6 | `make setup && make test` passes locally and in CI |
+| M0 | Foundation | uv workspace, packages skeleton, Vite app skeleton, task runner, CI, ADRs for D1–D8 | `python tasks.py setup` passes locally and CI is green |
 | M1 | Data | Dataset adapters, ClipIndex, pose extraction, splits, data report | Poses extracted for CAUCAFall + LE2i; leakage test passes; data report reviewed |
 | M2 | Core + baseline model | `safe_guard_core` (preprocess, features, policy), TCN training, calibration, policy fit, evaluation report | First full run with a test report; pipeline smoke test in CI |
 | M3 | Bundle + runtime | ONNX export, bundle schema, `StreamScorer`, replay-set evaluation through the runtime | Replay gate met; torch/ONNX parity test passes |
