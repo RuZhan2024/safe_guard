@@ -235,6 +235,60 @@ def render_skeleton_cmd(
     typer.echo(f"wrote {target}")
 
 
+@app.command("compare-poses")
+def compare_poses(
+    variant: Annotated[
+        list[str] | None, typer.Option("--variant", help="Variant names (default: all).")
+    ] = None,
+    workers: Annotated[int | None, typer.Option(help="Parallel processes.")] = None,
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Compare pose models and thresholds on poorly detected fall clips (M1-10)."""
+    from safe_guard_ml.compare import (
+        DEFAULT_VARIANTS,
+        download_model,
+        report,
+        select_clips,
+        time_per_frame,
+    )
+    from safe_guard_ml.extract import extract_many
+    from safe_guard_ml.index import ClipIndex
+
+    variants = [v for v in DEFAULT_VARIANTS if not variant or v.name in variant]
+    index = ClipIndex.read_jsonl(data_dir / "index" / "clips.jsonl")
+    baseline = _poses_dir(data_dir, configs_dir)
+    weak, control_clips = select_clips(list(index), baseline)
+    clips = weak + control_clips
+    controls = {c.clip_id for c in control_clips}
+    typer.echo(f"{len(weak)} weak fall clips + {len(controls)} controls")
+    root = data_dir / "pose_compare"
+    speed: dict[str, float] = {}
+    for v in variants:
+        model_path, sha = download_model(v.model, data_dir / "models" / "pose")
+        typer.echo(f"--- {v.name}: {model_path.name} (sha256 {sha[:12]})")
+        results = extract_many(
+            clips,
+            data_dir=data_dir,
+            poses_dir=root / v.name,
+            model_path=model_path,
+            model_sha=f"{sha}:{v.threshold}",
+            options=v.options,
+            workers=workers,
+        )
+        failed = [r for r in results if r.status == "failed"]
+        for r in failed:
+            typer.echo(f"  failed {r.clip_id}: {r.error}")
+        speed[v.name] = time_per_frame(model_path, v.options, data_dir / clips[0].video)
+        typer.echo(f"  {speed[v.name] * 1000:.1f} ms/frame (single process)")
+    text = report(clips, variants, root, speed, controls)
+    out = data_dir / "logs" / "pose-compare.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8", newline="\n")
+    typer.echo(text)
+    typer.echo(f"wrote {out}")
+
+
 @app.command("make-fixture")
 def make_fixture(
     out_dir: Annotated[Path, typer.Argument(help="Folder for the synthetic poses and index.")],

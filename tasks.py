@@ -257,6 +257,12 @@ def task_poses() -> None:
     print(f"\nPoses done. Logs are in {LOGS}.")
 
 
+def task_pose_compare() -> None:
+    """Compare pose models and thresholds on poorly detected fall clips (M1-10)."""
+    sg_ml("compare-poses", log="pose-compare.log")
+    print(f"\nComparison done. Report: {LOGS / 'pose-compare.md'}")
+
+
 def task_audit() -> None:
     """Report known vulnerabilities in web dependencies (npm audit)."""
     npm("audit")
@@ -281,6 +287,7 @@ TASKS: dict[str, Callable[[], None]] = {
     "build": task_build,
     "audit": task_audit,
     "poses": task_poses,
+    "pose-compare": task_pose_compare,
 }
 
 
