@@ -13,13 +13,17 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--reload", action="store_true", help="restart on code changes")
     args = parser.parse_args()
+    print(
+        f"Safe Guard API starting on http://{args.host}:{args.port} "
+        f"(API docs: /api/docs). It keeps running until you press Ctrl+C.",
+        flush=True,
+    )
     uvicorn.run(
         "safe_guard_api.app:create_app",
         factory=True,
         host=args.host,
         port=args.port,
         reload=args.reload,
-        log_config=None,
     )
 
 

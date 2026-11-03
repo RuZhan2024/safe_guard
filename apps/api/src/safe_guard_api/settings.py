@@ -19,7 +19,7 @@ class Settings(BaseSettings):
 
     env: Literal["development", "production", "test"] = "development"
     log_level: str = "INFO"
-    log_json: bool = True
+    log_json: bool | None = Field(default=None, description="JSON logs; default: production only")
 
     database_url: str = "sqlite:///./data/safeguard.sqlite3"
     model_bundle_path: Path = Path("models")
@@ -63,6 +63,10 @@ class Settings(BaseSettings):
             # Development: a random key per process (sessions end on restart).
             object.__setattr__(self, "secret_key", SecretStr(secrets.token_urlsafe(48)))
         return self
+
+    @property
+    def json_logs(self) -> bool:
+        return self.log_json if self.log_json is not None else self.env == "production"
 
     @property
     def cookie_secure(self) -> bool:

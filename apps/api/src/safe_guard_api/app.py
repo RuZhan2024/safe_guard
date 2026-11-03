@@ -72,7 +72,7 @@ def create_app(
     notifier: Notifier | None = None,
 ) -> FastAPI:
     cfg = settings or Settings()
-    configure_logging(cfg.log_level, cfg.log_json)
+    configure_logging(cfg.log_level, cfg.json_logs)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
