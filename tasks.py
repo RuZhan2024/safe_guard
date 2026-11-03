@@ -33,16 +33,41 @@ class TaskError(RuntimeError):
 
 
 # ----------------------------------------------------------------------------- tool discovery
+def _pythons() -> list[str]:
+    """Interpreters to try: the current one and, inside a virtual environment, its base."""
+    found = [sys.executable]
+    base = getattr(sys, "_base_executable", None) or ""
+    if sys.prefix != sys.base_prefix and base and Path(base).exists() and base not in found:
+        found.append(base)
+    return found
+
+
+def _uv_locations() -> list[Path]:
+    """Places where uv's own installer and `pip install --user uv` put the executable."""
+    exe = "uv.exe" if os.name == "nt" else "uv"
+    home = Path.home()
+    spots = [home / ".local" / "bin" / exe, home / ".cargo" / "bin" / exe]
+    appdata = os.environ.get("APPDATA")
+    if appdata:  # Windows: %APPDATA%\Python\Python3XX\Scripts\uv.exe
+        spots += sorted(Path(appdata).glob(f"Python/Python3*/Scripts/{exe}"), reverse=True)
+    spots += sorted(home.glob(f"Library/Python/3.*/bin/{exe}"), reverse=True)  # macOS --user
+    return spots
+
+
 def _uv() -> list[str]:
-    """Return the command prefix for uv: the uv executable, or `python -m uv` as a fallback."""
+    """Return the command prefix for uv (an executable, or `<python> -m uv`)."""
     exe = shutil.which("uv")
     if exe:
         return [exe]
-    probe = subprocess.run(
-        [sys.executable, "-m", "uv", "--version"], capture_output=True, text=True, check=False
-    )
-    if probe.returncode == 0:
-        return [sys.executable, "-m", "uv"]
+    for spot in _uv_locations():
+        if spot.exists():
+            return [str(spot)]
+    for py in _pythons():
+        probe = subprocess.run(
+            [py, "-m", "uv", "--version"], capture_output=True, text=True, check=False
+        )
+        if probe.returncode == 0:
+            return [py, "-m", "uv"]
     raise TaskError("uv is not installed. Run `python tasks.py setup` to install it.")
 
 
@@ -109,13 +134,26 @@ def npm(*args: str) -> None:
 
 
 # ----------------------------------------------------------------------------- tasks
+def _install_uv() -> None:
+    """Install uv with pip into the user site of a Python that has pip (not a bare venv)."""
+    for py in reversed(_pythons()):  # prefer the base interpreter
+        has_pip = subprocess.run([py, "-m", "pip", "--version"], capture_output=True, check=False)
+        if has_pip.returncode == 0:
+            print("uv not found: installing it with pip (user install)...")
+            run([py, "-m", "pip", "install", "--user", "--upgrade", "uv"])
+            return
+    raise TaskError(
+        "uv is not installed and no Python with pip was found. Install uv from "
+        "https://docs.astral.sh/uv/getting-started/installation/ and retry."
+    )
+
+
 def task_setup() -> None:
     """Install uv if missing, sync .venv (Python 3.12) and web packages, then run all checks."""
     try:
         _uv()
     except TaskError:
-        print("uv not found: installing it with pip (user install)...")
-        run([sys.executable, "-m", "pip", "install", "--user", "--upgrade", "uv"])
+        _install_uv()
     uv("sync", "--all-packages")
     # `npm install` (not `npm ci`) so a changed package.json updates the lock file locally;
     # CI uses `npm ci` against the committed lock.
