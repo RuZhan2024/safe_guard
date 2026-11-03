@@ -18,6 +18,7 @@ from safe_guard_ml.calibration import (
     fit_temperature,
     sigmoid,
 )
+from safe_guard_ml.diagnostics import alert_rows, render_false_alerts, save_scores
 from safe_guard_ml.evaluation import SetResult, evaluate_set, render_report
 from safe_guard_ml.experiment import (
     ExperimentConfig,
@@ -177,6 +178,14 @@ def run_experiment(
         for c in candidates:
             row = {**c.config.model_dump(mode="json"), **c.metrics.as_dict()}
             fh.write(json.dumps({k: _clean(v) for k, v in row.items()}) + "\n")
+    balanced = presets["balanced"].config
+    alerts: list[dict[str, Any]] = []
+    for name, (ws, scores, _ap) in sets.items():
+        save_scores(run_dir / "scores" / f"{name.replace(' ', '_')}.npz", scores)
+        alerts += alert_rows(name, ws, scores, balanced)
+    with (run_dir / "alerts.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
+        for row in alerts:
+            fh.write(json.dumps(row) + "\n")
     summary = {"train": train_set.summary(), "val": val_set.summary()}
     summary.update({f"{k} test": v.summary() for k, v in tests.items()})
     report = render_report(
@@ -193,6 +202,7 @@ def run_experiment(
         {k: v.config for k, v in presets.items()},
         results,
     )
+    report += render_false_alerts(alerts)
     (run_dir / "report.md").write_text(report, encoding="utf-8", newline="\n")
     log(report)
     return run_dir

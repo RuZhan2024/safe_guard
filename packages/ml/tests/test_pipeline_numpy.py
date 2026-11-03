@@ -52,3 +52,7 @@ def test_pipeline_with_stand_in_model(tmp_path: Path) -> None:
     assert metrics["calibration"]["temperature"] > 0
     report = (run_dir / "report.md").read_text()
     assert "## Alert presets (fitted on validation)" in report
+    assert "## False alerts in ADL clips (balanced preset)" in report
+    assert (run_dir / "alerts.jsonl").exists()
+    with np.load(run_dir / "scores" / "synthetic_test.npz") as z:
+        assert any(k.endswith("|p") for k in z.files)
