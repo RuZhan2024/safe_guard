@@ -54,3 +54,20 @@ def test_summary() -> None:
     assert m.adl_hours == pytest.approx(1.0)
     assert m.false_alerts_per_hour == pytest.approx(1.0)
     assert m.median_delay_s == pytest.approx(0.5)
+
+
+def test_clip_level_scoring_and_wilson() -> None:
+    from safe_guard_ml.metrics import wilson_interval
+
+    fall = _clip("f", (0.0, 20.0)).model_copy(update={"evaluation": "clip"})
+    adl = _clip("a", None).model_copy(update={"evaluation": "clip"})
+    r_fall = evaluate_clip(fall, [_ev(15.0)], CFG)  # far from "onset" 0: still detected
+    r_adl = evaluate_clip(adl, [_ev(3.0), _ev(9.0)], CFG)
+    assert r_fall.detected
+    assert r_fall.delay_s is None
+    assert r_adl.false_alerts == 2
+    m = summarize([r_fall, r_adl, evaluate_clip(adl, [], CFG)])
+    assert (m.correct_clips, m.n_clips, m.adl_clips_with_alert) == (2, 3, 1)
+    lo, hi = wilson_interval(23, 24)
+    assert lo == pytest.approx(0.798, abs=0.001)  # the v2 report's interval for 23/24
+    assert hi == pytest.approx(0.993, abs=0.001)

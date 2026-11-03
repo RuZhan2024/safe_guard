@@ -19,10 +19,23 @@ class _Cfg(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class SourceLimit(_Cfg):
+    """Cap a secondary dataset's training windows (the v2 "mix25 balanced" protocol).
+
+    The dataset keeps ``fraction`` x (labelled training windows of ``relative_to``)
+    windows, drawn at random with the given seed; ``balanced`` takes half falls, half not.
+    """
+
+    relative_to: str
+    fraction: float = Field(gt=0)
+    balanced: bool = True
+
+
 class DataSelection(_Cfg):
     train: list[str] = Field(description="Datasets whose train split is used for training")
     val: list[str] = Field(description="Datasets whose val split is used for model selection")
     test: list[str] = Field(description="Datasets whose test split is evaluated (one row each)")
+    limits: dict[str, SourceLimit] = Field(default_factory=dict[str, SourceLimit])
 
 
 class LabelRule(_Cfg):
@@ -63,6 +76,7 @@ class TrainConfig(_Cfg):
     lr: float = Field(default=1e-3, gt=0)
     weight_decay: float = Field(default=1e-2, ge=0)
     patience: int = Field(default=8, ge=1)
+    grad_clip: float | None = Field(default=1.0, gt=0, description="Max gradient norm")
     device: Literal["auto", "cpu", "cuda"] = "auto"
 
 

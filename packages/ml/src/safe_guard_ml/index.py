@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from safe_guard_ml.config import FallLabel, SplitName
+from safe_guard_ml.config import Evaluation, FallLabel, SplitName
 
 #: Falls may end up to this many seconds past the probed duration (label/frame-count rounding).
 DURATION_TOLERANCE_S = 0.5
@@ -50,6 +50,7 @@ class Clip(BaseModel):
     width: int = Field(gt=0)
     height: int = Field(gt=0)
     fall_label: FallLabel
+    evaluation: Evaluation = "event"
     falls: list[FallInterval] = Field(default_factory=list[FallInterval])
     split: SplitName | None = None
 

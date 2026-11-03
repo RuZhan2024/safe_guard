@@ -1,8 +1,10 @@
 """Self-recorded replay clips (external test set).
 
-Clips and their labels are listed in the dataset config. A clip labelled ``fall``
-needs ``fall_start_s`` and ``fall_end_s`` (task M1-06); until both are filled in it is
-left out of the index with a warning, so unannotated falls never count as ADL.
+Clips and their labels are listed in the dataset config. With ``evaluation: clip`` a
+fall clip without fall times is indexed with its whole duration as the fall (only
+"did it alert at all" is scored). With ``evaluation: event`` a fall clip needs
+``fall_start_s`` and ``fall_end_s`` (task M1-06) and is skipped with a warning until both
+are filled in, so unannotated falls never count as ADL.
 """
 
 from __future__ import annotations
@@ -26,12 +28,15 @@ def scan(cfg: DatasetConfig, data_dir: Path, probe: Prober) -> list[Clip]:
         if not video.exists():
             raise FileNotFoundError(f"{cfg.name}: clip not found: {video}")
         falls: list[FallInterval] = []
+        info = probe(video)
         if entry.label == "fall":
-            if entry.fall_start_s is None or entry.fall_end_s is None:
+            if entry.fall_start_s is not None and entry.fall_end_s is not None:
+                falls.append(FallInterval(start_s=entry.fall_start_s, end_s=entry.fall_end_s))
+            elif cfg.evaluation == "clip":
+                falls.append(FallInterval(start_s=0.0, end_s=info.n_frames / info.fps))
+            else:
                 skipped.append(entry.path)
                 continue
-            falls.append(FallInterval(start_s=entry.fall_start_s, end_s=entry.fall_end_s))
-        info = probe(video)
         clip_id = f"{cfg.name}/{slug(Path(entry.path).stem)}"
         clips.append(
             Clip(
@@ -46,6 +51,7 @@ def scan(cfg: DatasetConfig, data_dir: Path, probe: Prober) -> list[Clip]:
                 width=info.width,
                 height=info.height,
                 fall_label=cfg.fall_label,
+                evaluation=cfg.evaluation,
                 falls=falls,
             )
         )

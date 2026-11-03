@@ -132,6 +132,8 @@ def train(
             loss = (loss_fn(model(xb), yb) * wb).sum() / wb.sum().clamp_min(1e-6)
             opt.zero_grad(set_to_none=True)
             loss.backward()
+            if cfg.train.grad_clip is not None:
+                nn.utils.clip_grad_norm_(model.parameters(), cfg.train.grad_clip)
             opt.step()
             total += float(loss) * len(xb)
             count += len(xb)

@@ -8,7 +8,7 @@ so the model is trained on the same windows it will see in use.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +28,12 @@ def descent(fall: FallInterval, clip: Clip, rule: LabelRule) -> tuple[float, flo
 
 
 def window_label(clip: Clip, end_s: float, window_s: float, rule: LabelRule) -> tuple[int, float]:
-    """``(label, weight)`` for the window ``[end_s - window_s, end_s]``."""
+    """``(label, weight)`` for the window ``[end_s - window_s, end_s]``.
+
+    Fall clips scored per clip have no fall times, so their windows get weight 0.
+    """
+    if clip.evaluation == "clip" and clip.has_fall:
+        return 0, 0.0
     start_s = end_s - window_s
     ignored = False
     for fall in clip.falls:
@@ -125,6 +130,33 @@ class WindowSet:
         for i, s in enumerate(self.samples):
             out[self.clips[s.clip].clip_id].append(i)
         return out
+
+    def limit_dataset(
+        self, dataset: str, n_keep: int, *, balanced: bool, rng: np.random.Generator
+    ) -> None:
+        """Keep at most ``n_keep`` labelled windows of ``dataset`` (others get weight 0)."""
+        idx = [
+            i
+            for i, s in enumerate(self.samples)
+            if s.weight > 0 and self.clips[s.clip].dataset == dataset
+        ]
+        if balanced:
+            pos = [i for i in idx if self.samples[i].label == 1]
+            neg = [i for i in idx if self.samples[i].label == 0]
+            half = n_keep // 2
+            keep = set(rng.permutation(pos)[: min(half, len(pos))].tolist())
+            keep |= set(rng.permutation(neg)[: n_keep - len(keep)].tolist())
+        else:
+            keep = set(rng.permutation(idx)[:n_keep].tolist())
+        for i in idx:
+            if i not in keep:
+                self.samples[i] = replace(self.samples[i], weight=0.0)
+
+    def count(self, dataset: str) -> int:
+        """Labelled (weight > 0) windows of ``dataset``."""
+        return sum(
+            1 for s in self.samples if s.weight > 0 and self.clips[s.clip].dataset == dataset
+        )
 
     def summary(self) -> dict[str, float]:
         w = self.weights

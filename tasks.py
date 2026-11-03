@@ -257,11 +257,13 @@ def task_poses() -> None:
     print(f"\nPoses done. Logs are in {LOGS}.")
 
 
-EXPERIMENTS = ("caucafall_tcn", "le2i_tcn", "mixed_tcn")
+EXPERIMENTS = ("caucafall_tcn", "mix25_tcn", "le2i_tcn", "mixed_tcn")
 
 
 def task_train() -> None:
-    """Train and evaluate the three baseline experiments (runs/<id>/report.md each)."""
+    """Update the index and poses, then train and evaluate the baseline experiments."""
+    sg_ml("ingest", log="ingest.log")
+    sg_ml("extract-poses", log="extract.log")  # only new or changed clips are processed
     for name in EXPERIMENTS:
         sg_ml("train", f"configs/experiments/{name}.yaml", log=f"train-{name}.log")
     print(f"\nTraining done. Reports are in runs/*/report.md; logs in {LOGS}.")

@@ -106,6 +106,7 @@ def scan(cfg: DatasetConfig, data_dir: Path, probe: Prober) -> list[Clip]:
                     width=info.width,
                     height=info.height,
                     fall_label=cfg.fall_label,
+                    evaluation=cfg.evaluation,
                     falls=[interval] if interval is not None else [],
                 )
             )

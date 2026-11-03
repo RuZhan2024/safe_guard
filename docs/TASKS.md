@@ -35,7 +35,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M1: Data
 
-> **Status (2026-11-03):** code for M1 is written and tested (32 unit tests). Index built from the real data: 242 clips (see `docs/data-report.md` and `docs/data-notes.md`). Pose settings compared and decided (ADR 0009: heavy model, thresholds 0.5); pose QA now checks poses against the annotated person boxes. All poses re-extracted with the heavy model (0 failures; data-notes.md finding 7). Open: replay fall times (M1-06).
+> **Status (2026-11-03):** code for M1 is written and tested (32 unit tests). Index built from the real data: 242 clips (see `docs/data-report.md` and `docs/data-notes.md`). Pose settings compared and decided (ADR 0009: heavy model, thresholds 0.5); pose QA now checks poses against the annotated person boxes. All poses re-extracted with the heavy model (0 failures; data-notes.md finding 7). Replay clips are scored per clip (fall times optional).
 
 - [x] **M1-01 Dataset configs** (S): `configs/datasets/{caucafall,le2i,replay}.yaml` with root path, file patterns, nominal fps and label source. *Needs:* M0-02.
 - [x] **M1-02 ClipIndex schema** (S): pydantic model + JSON Lines I/O (`data/index/clips.jsonl`): `clip_id, dataset, subject, scene, camera, path, fps, n_frames, duration_s, falls[(start_s,end_s)], activity, split`. Validation: falls lie inside the duration, fps > 0, unique ids.
@@ -45,7 +45,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 - [x] **M1-04 LE2i adapter** (M): parse the scenes and the official annotation files (fall start/end frames) into seconds; clips without a fall become ADL. Check against the official annotations rather than the v2-generated `labels.csv`/`events.csv`. *Needs:* M1-01, M1-02.
   *Done when:* unit test passes; counts per scene printed and checked by hand.
 - [ ] **M1-05 MUVIM adapter** (M, optional, D3): only if MUVIM stays in scope. *Deferred:* not needed unless more ADL footage is required (see data-notes.md, finding 2).
-- [ ] ⏳ **M1-06 Replay set** (M): keep the 24 self-recorded clips in `data/replay_clips/` (git-ignored) and **annotate fall start/end times** for the 12 fall clips in `configs/datasets/replay.yaml`; the ADL clips have no falls.
+- [x] **M1-06 Replay set** (M): replay clips are scored per clip like the v2 report, so fall times are optional (they add delay measurement). Keep the 24 self-recorded clips in `data/replay_clips/` (git-ignored) and **annotate fall start/end times** for the 12 fall clips in `configs/datasets/replay.yaml`; the ADL clips have no falls.
   *Done when:* adapter loads all 24 clips with labels; annotations double-checked by watching each clip.
 - [x] **M1-07 Ingest and data report** (S): `sg-ml ingest` writes `data/index/clips.jsonl`; `sg-ml report-data` prints clips, hours, falls, fall duration and fps per dataset. *Needs:* M1-03, M1-04.
   *Done when:* the report is reviewed and saved to `docs/data-report.md`.
@@ -89,7 +89,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 - [x] **M2-13 Event metrics** (M): matching rule (alert within the fall interval plus tolerances), event recall, precision, false alerts per hour of ADL, detection delay.
   *Done when:* unit tests on hand-built timelines pass.
 - [x] **M2-14 Evaluation** (M): `sg-ml evaluate` on test splits and cross-dataset pairs → `report.md` (tables, PR curve, example timelines) + `metrics.json`. *Needs:* M2-12, M2-13.
-- [x] **M2-15 Experiment configs** (S): `caucafall_tcn.yaml`, `le2i_tcn.yaml`, `mixed_tcn.yaml`.
+- [x] **M2-15 Experiment configs** (S): `caucafall_tcn.yaml`, `le2i_tcn.yaml`, `mixed_tcn.yaml`, `mix25_tcn.yaml` (the v2 report's mix25 balanced protocol).
 - [ ] ⏳ **M2-16 Pipeline smoke test in CI** (S): fixture dataset → ingest → 1 epoch → calibrate → policy → evaluate, in under 1 minute. *Needs:* M1-12, M2-14.
 - [ ] **M2-17 Baseline runs and tuning** (L): train the three configs, compare with the gates in PLAN.md §8, small sweep on window length, width and augmentation.
   *Done when:* a chosen run is documented in `docs/experiments.md`.
@@ -120,7 +120,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
   *Done when:* integration tests cover normal flow, reconnect and malformed messages.
 - [ ] **M4-07 Event creation** (M): a policy event start creates an event row with a skeleton clip (seconds before and after), which is completed when the event ends.
 - [ ] **M4-08 Events API** (S): list (filters, pagination), detail, skeleton, `PATCH` review status.
-- [ ] **M4-09 Settings and caregivers API** (S): sensitivity preset applies to new sessions.
+- [ ] **M4-09 Settings and caregivers API** (S): caregivers and notification settings. The alert preset is fixed to `balanced` (PLAN.md §7); no user-facing sensitivity switch.
 - [ ] **M4-10 Notifications** (M): outbox worker, Telegram client, one delivery per event and channel, retry with backoff, `POST /api/notifications/test`.
   *Done when:* a fault-injection test shows a failing Telegram never slows or breaks scoring.
 - [ ] **M4-11 OpenAPI → web types** (S): export script plus `openapi-typescript`; a CI check fails if the generated types are stale.
@@ -139,7 +139,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 - [ ] **M5-06 Replay tab** (S): bundled demo clips plus local file selection (the file never leaves the browser).
 - [ ] **M5-07 Events page** (M): list with filters, detail with skeleton player, confirm / false-alarm actions.
 - [ ] **M5-08 Dashboard** (S): monitoring status, today's events, backend health.
-- [ ] **M5-09 Settings page** (S): caregivers, notification toggle and test button, sensitivity preset.
+- [ ] **M5-09 Settings page** (S): caregivers, notification toggle and test button; shows the active model and preset (read-only).
 - [ ] **M5-10 Polish** (S): responsive layout, keyboard and screen-reader pass, consistent design tokens.
 - [ ] **M5-11 End-to-end test** (M): Playwright against the real API with the fixture bundle: the fall clip creates an event and the ADL clip creates none. *Needs:* M5-06, M3-08.
   *Done when:* it runs green in CI.

@@ -7,14 +7,26 @@ members:
   train: []
   val: []
   test:
+  - replay/corridor_back_1
+  - replay/corridor_back_2
   - replay/corridor_bend_1
   - replay/corridor_bend_2
+  - replay/corridor_front_1
+  - replay/corridor_front_2
+  - replay/corridor_side_1
+  - replay/corridor_side_2
   - replay/corridor_squat_1
   - replay/corridor_squat_2
   - replay/corridor_walk_1
   - replay/corridor_walk_2
+  - replay/kitchen_back_1
+  - replay/kitchen_back_2
+  - replay/kitchen_front_1
+  - replay/kitchen_front_2
   - replay/kitchen_lie_1
   - replay/kitchen_lie_2
+  - replay/kitchen_side_1
+  - replay/kitchen_side_2
   - replay/kitchen_sit_1
   - replay/kitchen_sit_2
   - replay/kitchen_sit_bend_1

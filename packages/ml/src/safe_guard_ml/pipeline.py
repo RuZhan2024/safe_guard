@@ -77,6 +77,13 @@ def run_experiment(
     index = ClipIndex.read_jsonl(index_file)
     spec, rule = cfg.features, cfg.labels
     train_set = WindowSet(_select(index, cfg.data.train, "train"), poses_dir, spec, rule)
+    for dataset, limit in cfg.data.limits.items():
+        n_keep = round(limit.fraction * train_set.count(limit.relative_to))
+        before = train_set.count(dataset)
+        train_set.limit_dataset(
+            dataset, n_keep, balanced=limit.balanced, rng=np.random.default_rng(cfg.seed)
+        )
+        log(f"{dataset}: kept {train_set.count(dataset)} of {before} training windows")
     val_set = WindowSet(_select(index, cfg.data.val, "val"), poses_dir, spec, rule)
     tests = {
         ds: WindowSet(_select(index, [ds], "test"), poses_dir, spec, rule) for ds in cfg.data.test

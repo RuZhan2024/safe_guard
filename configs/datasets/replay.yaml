@@ -2,13 +2,15 @@
 # in a corridor and a kitchen. External test set only: never used for training,
 # tuning or threshold fitting (ADR 0003).
 #
-# TODO(M1-06): watch each fall clip and fill in fall_start_s (the moment the person
-# starts to fall) and fall_end_s (the moment they reach the floor), in seconds from the
-# start of the clip. Fall clips without both values are skipped by `sg-ml ingest`.
+# Scored per clip, as in the v2 report: a fall clip is detected if it raises any alert,
+# an ADL clip is a false alarm if it raises one. Optional (M1-06): fill in fall_start_s
+# (the moment the person starts to fall) and fall_end_s (reaching the floor) to also
+# measure detection delay with event scoring.
 name: replay
 adapter: replay
 root: replay_clips
 fall_label: descent
+evaluation: clip
 description: >-
   Own recordings in two rooms with front, back and side falls. External test set.
 split:

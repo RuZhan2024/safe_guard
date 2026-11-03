@@ -204,3 +204,18 @@ def test_missing_dataset_root(tmp_path: Path, fake_probe: Probe) -> None:
     )
     with pytest.raises(FileNotFoundError, match="dataset folder not found"):
         scan_dataset(cfg, tmp_path, fake_probe)
+
+
+def test_replay_clip_mode_keeps_unannotated_falls(tmp_path: Path, fake_probe: Probe) -> None:
+    root = tmp_path / "replay_clips"
+    write_video_stub(root / "corridor/corridor_back_1.mp4", 15, 300, 640, 480)
+    cfg = _cfg(
+        name="replay", adapter="replay", root="replay_clips", fall_label="descent",
+        evaluation="clip", split={"strategy": "fixed"},
+        clips=[{"path": "corridor/corridor_back_1.mp4", "environment": "corridor",
+                "label": "fall"}],
+    )  # fmt: skip
+    (clip,) = scan_dataset(cfg, tmp_path, fake_probe)
+    assert clip.evaluation == "clip"
+    assert clip.falls[0].start_s == 0.0
+    assert clip.falls[0].end_s == pytest.approx(20.0)

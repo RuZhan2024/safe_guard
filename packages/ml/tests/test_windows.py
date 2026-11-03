@@ -98,3 +98,18 @@ def test_augmentation_keeps_shapes_and_changes_values(tmp_path: Path) -> None:
     off = AugmentConfig(mirror_p=0, rotate_deg=0, jitter=0, frame_drop_p=0, time_warp=0)
     same = window_features(augment_segment(seq, end, spec, 4 / 3, off, rng), end, spec, 4 / 3)
     np.testing.assert_allclose(same, base, atol=1e-6)
+
+
+def test_clip_mode_fall_windows_are_unlabelled() -> None:
+    clip = _clip((0.0, 20.0)).model_copy(update={"evaluation": "clip"})
+    assert window_label(clip, 6.0, 2.0, RULE) == (0, 0.0)
+
+
+def test_limit_dataset_keeps_balanced_subset(tmp_path: Path) -> None:
+    idx = make_fixture_dataset(tmp_path / "p", tmp_path / "i.jsonl", n_per_class=4, seconds=6)
+    ws = WindowSet(list(idx), tmp_path / "p", FeatureSpec(), RULE)
+    n_pos = int(((ws.labels == 1) & (ws.weights > 0)).sum())
+    ws.limit_dataset("synthetic", 10, balanced=True, rng=np.random.default_rng(0))
+    assert ws.count("synthetic") == 10
+    kept_pos = int(((ws.labels == 1) & (ws.weights > 0)).sum())
+    assert kept_pos == min(5, n_pos)

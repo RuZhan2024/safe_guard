@@ -9,6 +9,9 @@ An alert is **matched** to a fall when it starts inside the fall's tolerance win
 - An alert not matched to any fall is a **false alert**. Alerts after a matched one within
   the same fall window are duplicates and are not counted as false alerts.
 - False alerts per hour use only the duration of clips **without** a fall.
+
+Clips with ``evaluation == "clip"`` are scored per clip: a fall clip is detected when it
+raises any alert (no delay is measured), and every alert in an ADL clip is false.
 """
 
 from __future__ import annotations
@@ -40,6 +43,15 @@ class ClipResult:
 
 def evaluate_clip(clip: Clip, alerts: Sequence[AlertEvent], cfg: MatchConfig) -> ClipResult:
     starts = sorted(a.start_s for a in alerts)
+    if clip.evaluation == "clip":
+        return ClipResult(
+            clip_id=clip.clip_id,
+            has_fall=clip.has_fall,
+            detected=clip.has_fall and bool(starts),
+            delay_s=None,
+            false_alerts=0 if clip.has_fall else len(starts),
+            duration_s=clip.duration_s,
+        )
     matched: set[int] = set()
     delays: list[float] = []
     for fall in clip.falls:
@@ -72,6 +84,9 @@ class EventMetrics:
     f1: float
     false_alerts_per_hour: float
     median_delay_s: float
+    adl_clips_with_alert: int
+    correct_clips: int  # detected fall clips + ADL clips without any alert
+    n_clips: int
 
     def as_dict(self) -> dict[str, float | int]:
         return dict(self.__dict__)
@@ -105,4 +120,18 @@ def summarize(results: Sequence[ClipResult]) -> EventMetrics:
         f1=f1,
         false_alerts_per_hour=false_adl / hours if hours > 0 else math.nan,
         median_delay_s=statistics.median(delays) if delays else math.nan,
+        adl_clips_with_alert=sum(r.false_alerts > 0 for r in adl),
+        correct_clips=detected + sum(r.false_alerts == 0 for r in adl),
+        n_clips=len(results),
     )
+
+
+def wilson_interval(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95% Wilson score interval for a proportion ``k / n`` (as used in the v2 report)."""
+    if n == 0:
+        return (math.nan, math.nan)
+    p = k / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return (max(0.0, centre - half), min(1.0, centre + half))

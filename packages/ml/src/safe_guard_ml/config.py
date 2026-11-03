@@ -18,6 +18,14 @@ FallLabel = Literal["descent", "onset_to_end"]
 
 SplitName = Literal["train", "val", "test"]
 
+Evaluation = Literal["event", "clip"]
+"""How falls are scored.
+
+- ``event``: an alert must start near the labelled fall onset (fall times required).
+- ``clip``: a fall clip counts as detected if it raises any alert, and an ADL clip as a
+  false alarm if it raises one (the v2 replay rule; fall times not required).
+"""
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -77,6 +85,7 @@ class DatasetConfig(_Strict):
     root: str = Field(description="Dataset folder, relative to the data directory")
     fall_label: FallLabel
     enabled: bool = True
+    evaluation: Evaluation = "event"
     split: SplitConfig
     description: str = ""
     # LE2i

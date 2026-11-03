@@ -184,6 +184,7 @@ A tiny synthetic fixture dataset (a few generated clips) lets CI run the whole p
 - `POST /sessions` → `{session_id}`; `WS /sessions/{id}/stream`: client sends `{t_ms, landmarks, visibility}` frames, server pushes `{state: normal|watch|fall, p, event_id?}`. `DELETE /sessions/{id}`.
 - `GET /events`, `GET /events/{id}`, `GET /events/{id}/skeleton`, `PATCH /events/{id}` (review status)
 - `GET/PUT /settings`, CRUD `/caregivers`, `POST /notifications/test`
+- Alert behaviour is fixed to the bundle's `balanced` preset. The `sensitive` and `conservative` presets are recorded in the bundle for research and comparison, but ordinary users cannot switch them (as argued in the v2 report: safety behaviour should not be changed without validated guardrails).
 - Auth: one admin login with a session cookie, so a public deploy isn't open (decision D1).
 
 **SessionPipeline** (one object per session): ring buffer → `preprocess` → every stride: `features` → `OnnxModel` → `AlertPolicy.update()` → on a new event, persist the event + skeleton clip and enqueue a notification. Latency target: p95 < 50 ms per scoring step on a small CPU instance.
@@ -197,9 +198,9 @@ A tiny synthetic fixture dataset (a few generated clips) lets CI run the whole p
 ## 8. Acceptance gates (definition of done for v3.0)
 
 Model (fixed before training starts, so results can't move the goalposts):
-- CAUCAFall test: event recall ≥ 0.95 and false alerts ≤ 1 per hour of ADL footage.
-- External replay set (24 clips): **better than v2's 22/24**, with 0 missed falls.
-- Cross-dataset results reported, whatever they are.
+- CAUCAFall test: event recall ≥ 0.95. False alerts are reported as a count over all ADL test clips with the per-hour rate alongside (the ADL footage is too short for a reliable hourly rate; data-notes.md finding 2).
+- External replay set (24 clips, scored per clip as in the v2 report): **≥ 23/24 correct with 0 missed falls, with the alert policy fitted on validation data only.** v2 reached 20/24 that way and 23/24 only after a motion gate tuned on these same clips; v3 must match the tuned result without tuning on the replay clips.
+- Results reported with 95% Wilson intervals, and cross-dataset results reported whatever they are.
 
 Product:
 - Replay end-to-end test (Playwright) detects the fall clip and stays quiet on the ADL clip.

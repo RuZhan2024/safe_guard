@@ -8,7 +8,14 @@ from dataclasses import dataclass
 
 from safe_guard_core.policy import PolicyConfig, run_policy
 from safe_guard_ml.index import Clip
-from safe_guard_ml.metrics import ClipResult, EventMetrics, MatchConfig, evaluate_clip, summarize
+from safe_guard_ml.metrics import (
+    ClipResult,
+    EventMetrics,
+    MatchConfig,
+    evaluate_clip,
+    summarize,
+    wilson_interval,
+)
 from safe_guard_ml.policy_fit import ClipScores
 
 
@@ -43,6 +50,13 @@ def _pct(x: float) -> str:
 
 def _num(x: float, fmt: str = ".2f") -> str:
     return "-" if math.isnan(x) else format(x, fmt)
+
+
+def _ci(k: int, n: int) -> str:
+    if n == 0:
+        return "-"
+    lo, hi = wilson_interval(k, n)
+    return f"{k}/{n} ({k / n:.0%}; {lo:.0%}-{hi:.0%})"
 
 
 def render_report(
@@ -87,6 +101,16 @@ def render_report(
                 f"{_pct(e.recall)} | {_pct(e.precision)} | {_pct(e.f1)} | {e.false_alerts} | "
                 f"{e.false_alerts_adl} | {e.adl_hours * 60:.1f} | "
                 f"{_num(e.false_alerts_per_hour, '.1f')} | {_num(e.median_delay_s)} |"
+            )
+        lines += ["", "Clip-level decisions (count, rate and 95% Wilson interval):", "",
+                  "| Set | Correct clips | Fall clips detected | ADL clips without alert |",
+                  "| --- | --- | --- | --- |"]  # fmt: skip
+        for r in sets:
+            e = r.events
+            n_adl_ok = e.n_adl_clips - e.adl_clips_with_alert
+            lines.append(
+                f"| {r.name} | {_ci(e.correct_clips, e.n_clips)} | "
+                f"{_ci(e.n_detected, e.n_falls)} | {_ci(n_adl_ok, e.n_adl_clips)} |"
             )
     if primary in results:
         lines += ["", f"## Missed falls and false alerts ({primary} preset)", ""]

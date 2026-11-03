@@ -1,0 +1,12 @@
+# The v2 report's "controlled mix25 balanced" protocol: all CAUCAFall training windows
+# plus LE2i training windows equal to 25% of the CAUCAFall count, half falls and half
+# non-falls. Validation (model selection, calibration, alert presets) is CAUCAFall only.
+name: mix25_tcn
+seed: 42
+description: TCN on CAUCAFall + 25% class-balanced LE2i (v2 mix25 balanced protocol).
+data:
+  train: [caucafall, le2i]
+  val: [caucafall]
+  test: [caucafall, le2i, replay]
+  limits:
+    le2i: {relative_to: caucafall, fraction: 0.25, balanced: true}
