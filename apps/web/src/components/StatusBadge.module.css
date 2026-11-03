@@ -1,0 +1,54 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.normal {
+  color: var(--ok);
+  background: var(--ok-bg);
+  border-color: transparent;
+}
+
+.watch {
+  color: var(--watch);
+  background: var(--watch-bg);
+  border-color: transparent;
+}
+
+.fall {
+  color: var(--fall);
+  background: var(--fall-bg);
+  border-color: var(--fall);
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.off,
+.connecting {
+  color: var(--muted);
+}
+
+@keyframes pulse {
+  to {
+    box-shadow: 0 0 0 6px rgb(207 34 46 / 15%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fall {
+    animation: none;
+  }
+}

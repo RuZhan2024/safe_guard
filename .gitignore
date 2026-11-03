@@ -42,3 +42,5 @@ Thumbs.db
 
 # Pose model files (downloaded by script, M1-08)
 apps/web/public/models/
+# MediaPipe WebAssembly files copied from node_modules (npm run assets)
+apps/web/public/mediapipe/

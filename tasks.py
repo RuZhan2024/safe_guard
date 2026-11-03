@@ -291,8 +291,9 @@ def task_test_bundle() -> None:
 
 
 def task_openapi() -> None:
-    """Write the API schema to apps/web/src/api/openapi.json (for the web app's types)."""
+    """Write the API schema to apps/web/src/api/ and regenerate the web app's types."""
     uv("run", "python", "-m", "safe_guard_api.openapi")
+    npm("run", "api:types")
 
 
 def task_bench() -> None:

@@ -2,4 +2,5 @@ dist
 coverage
 node_modules
 package-lock.json
-src/api/generated
+public/mediapipe
+src/api/openapi.json
