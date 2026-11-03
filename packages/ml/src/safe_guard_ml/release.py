@@ -53,6 +53,7 @@ Predictor = Callable[[npt.NDArray[np.float32]], float]
 MODEL_FILE = "model.onnx"
 RUNTIME_EVAL = "runtime_eval.json"
 GOLDEN_PER_CLASS = 8
+MAX_BUNDLE_BYTES = 20_000_000
 PARITY_WINDOWS = 512
 
 METRIC_KEYS = (
@@ -530,6 +531,12 @@ def promote(
     unless ``accept_failed_gates`` gives a reason (recorded in the bundle and model card)."""
     bundle = ModelBundle.load(bundle_dir)
     bundle.check_golden()
+    size = sum(p.stat().st_size for p in bundle_dir.rglob("*") if p.is_file())
+    if size > MAX_BUNDLE_BYTES:
+        raise BundleError(
+            f"bundle is {size / 1e6:.1f} MB; bundles are committed to git and must stay "
+            f"under {MAX_BUNDLE_BYTES / 1e6:.0f} MB (ADR 0007)"
+        )
     m = bundle.manifest
     failed = [g for g in m.gates if not g.passed]
     if failed and not accept_failed_gates:

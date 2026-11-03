@@ -11,6 +11,5 @@
 *.onnx binary
 *.npz binary
 
-# Git LFS (ADR 0007)
-models/**/*.onnx filter=lfs diff=lfs merge=lfs -text
-tests/assets/replay/** filter=lfs diff=lfs merge=lfs -text
+# Large files (ADR 0007): model bundles are small and committed as normal files.
+# The replay test clips (about 110 MB) are decided when the end-to-end test needs them (M5-11).

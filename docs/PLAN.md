@@ -116,7 +116,7 @@ Key decisions:
 ├── configs/
 │   ├── datasets/           one YAML per dataset (paths, fps, label rules)
 │   └── experiments/        training/eval configs
-├── models/                 promoted bundles (Git LFS)
+├── models/                 promoted bundles (plain git, < 20 MB each)
 ├── data/                   git-ignored: raw/, poses/, cache/
 ├── runs/                   git-ignored: one folder per run (config, metrics, checkpoints)
 ├── tests/e2e/              Playwright replay test
@@ -147,7 +147,7 @@ Key decisions:
 | Frontend | Vite, React 19, TypeScript strict, TanStack Router + Query, CSS modules | Maintained, simple static deploy |
 | Frontend tests | Vitest, Playwright | Unit tests + one end-to-end replay test |
 | CI | GitHub Actions: lint, typecheck, unit tests, ML smoke test, web build, e2e | Same versions as deploy |
-| Large files | Git LFS for `models/` and the replay test clips | Keeps the repo light |
+| Large files | Bundles in plain git (under 1 MB); no Git LFS (ADR 0007, revised) | No extra tooling |
 
 ---
 
@@ -238,5 +238,5 @@ Suggested order of work: M0 → M1 → M2 → M3 are sequential. M4 can start af
 | D4 | Training hardware | Local GPU if available, otherwise CPU (TCN is small) |
 | D5 | Deploy target | Render (API web service + static site + Postgres) |
 | D6 | Model architectures | TCN in v3.0; ST-GCN as a later comparison |
-| D7 | Large files | Git LFS for `models/` and replay test clips |
+| D7 | Large files | Bundles in plain git; replay clips decided with the e2e test |
 | D8 | Window length / rate | 2.0 s at 25 Hz, stride 0.25 s, tuned in M2 |

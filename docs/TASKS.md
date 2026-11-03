@@ -11,7 +11,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M0: Foundation
 
-> **Status (2026-11-03):** Windows setup ran: Python 3.12 environment, lock files, ruff, pyright, pytest, ESLint, Prettier and tsc pass. Vitest 5 web tests pass and `npm audit` shows only the accepted minimatch advisory. Still open: first CI run on GitHub (M0-06), Git LFS round trip (M0-09).
+> **Status (2026-11-03):** Windows setup ran: Python 3.12 environment, lock files, ruff, pyright, pytest, ESLint, Prettier and tsc pass. Vitest 5 web tests pass and `npm audit` shows only the accepted minimatch advisory. Still open: first CI run on GitHub (M0-06).
 
 - [x] **M0-01 Python workspace** (S): root `pyproject.toml` as a `uv` workspace with members `packages/core`, `packages/ml`, `apps/api`; `.python-version` = 3.12; `uv.lock` committed.
   *Done when:* `uv sync` succeeds on Windows and Linux.
@@ -28,7 +28,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 - [x] **M0-07 Pre-commit** (S, optional): ruff, prettier, end-of-file and large-file checks.
 - [x] **M0-08 ADRs** (S): `docs/decisions/0001`–`0008`, one per decision D1–D8 in PLAN.md, each recording the option chosen and why.
   *Done when:* all eight are merged.
-- [ ] ⏳ **M0-09 Git LFS** (S): `.gitattributes` for `models/**` and `tests/assets/replay/**`.
+- [x] **M0-09 Large files** (S): bundles committed as normal files with a size limit; Git LFS dropped (ADR 0007, revised).
   *Done when:* a test file pushes and clones as an LFS object.
 - [x] **M0-10 Settings template** (S): `.env.example` listing every API and web setting with comments.
 - [x] **M0-11 Docs stubs** (S): README quick start; `docs/architecture.md` with the diagram from PLAN.md.

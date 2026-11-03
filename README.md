@@ -14,7 +14,7 @@ packages/ml     safe_guard_ml: data, pose extraction, training, evaluation, expo
 apps/api        safe_guard_api: FastAPI service
 apps/web        Vite + React + TypeScript web app
 configs/        dataset, split and experiment configs
-models/         promoted model bundles (Git LFS)
+models/         promoted model bundles
 docs/           plan, tasks, architecture, ADRs
 ```
 
@@ -23,7 +23,6 @@ docs/           plan, tasks, architecture, ADRs
 - Python 3.10+ to run `tasks.py` (uv then installs Python 3.12 for the project)
 - [uv](https://docs.astral.sh/uv/) (installed automatically by `python tasks.py setup` if missing)
 - Node.js 24 LTS and npm (22 also works)
-- Git LFS
 
 ## Quick start
 
