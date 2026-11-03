@@ -35,7 +35,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M1: Data
 
-> **Status (2026-11-03):** code for M1 is written and tested (32 unit tests). Index built from the real data: 242 clips (see `docs/data-report.md` and `docs/data-notes.md`). Pose settings compared and decided (ADR 0009: heavy model, thresholds 0.5); pose QA now checks poses against the annotated person boxes. Open: re-extract all poses with the heavy model, and replay fall times (M1-06).
+> **Status (2026-11-03):** code for M1 is written and tested (32 unit tests). Index built from the real data: 242 clips (see `docs/data-report.md` and `docs/data-notes.md`). Pose settings compared and decided (ADR 0009: heavy model, thresholds 0.5); pose QA now checks poses against the annotated person boxes. All poses re-extracted with the heavy model (0 failures; data-notes.md finding 7). Open: replay fall times (M1-06).
 
 - [x] **M1-01 Dataset configs** (S): `configs/datasets/{caucafall,le2i,replay}.yaml` with root path, file patterns, nominal fps and label source. *Needs:* M0-02.
 - [x] **M1-02 ClipIndex schema** (S): pydantic model + JSON Lines I/O (`data/index/clips.jsonl`): `clip_id, dataset, subject, scene, camera, path, fps, n_frames, duration_s, falls[(start_s,end_s)], activity, split`. Validation: falls lie inside the duration, fps > 0, unique ids.
@@ -51,7 +51,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
   *Done when:* the report is reviewed and saved to `docs/data-report.md`.
 - [x] **M1-08 Pose model pinning** (S): script downloads `pose_landmarker_full.task` from a pinned URL and checks its sha256; the same file is copied to `apps/web/public/models/` at web build time.
   *Done when:* the Python and web builds both use a file with the same hash.
-- [ ] ⏳ **M1-09 Pose extraction** (L): `sg-ml extract-poses` runs PoseLandmarker in VIDEO mode with real video timestamps → `data/poses/<clip_id>.npz` (`t_ms, landmarks[T,33,3], visibility[T,33], presence[T]`). Cache key = (video sha, pose-model sha); multiprocessing; resumable; failures logged. *Needs:* M1-07, M1-08.
+- [x] **M1-09 Pose extraction** (L): `sg-ml extract-poses` runs PoseLandmarker in VIDEO mode with real video timestamps → `data/poses/<clip_id>.npz` (`t_ms, landmarks[T,33,3], visibility[T,33], presence[T]`). Cache key = (video sha, pose-model sha); multiprocessing; resumable; failures logged. *Needs:* M1-07, M1-08.
   *Done when:* poses exist for all CAUCAFall + LE2i clips and a re-run skips them all.
 - [x] **M1-10 Extraction QA** (S): per-clip detection rate and mean visibility; flag clips under a threshold; `sg-ml render-skeleton <clip>` writes an overlay video for spot checks.
   *Done when:* flagged clips are reviewed and either fixed or excluded in config.

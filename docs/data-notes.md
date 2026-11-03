@@ -29,6 +29,8 @@ MUVIM (297 fall and 99 non-fall recordings) is on disk but not ingested; see ADR
 
    Because the browser uses the same model, the product sees the same gaps. A comparison of pose settings, checked against the datasets' person boxes, showed that lowering thresholds mostly adds "ghost" skeletons fitted to furniture, while the `heavy` model at the default thresholds raises on-person coverage of the worst clips from 40% to 65% (descent) and 17% to 52% (floor) with no ghosts. **Decision: heavy model, thresholds 0.5** ([ADR 0009](decisions/0009-pose-model.md)). Remaining gaps are left to the model through the `valid` feature; browser speed is checked in M5-02.
 
+   After re-extracting everything with the heavy model (pose QA, 2026-11-03), poses are on the annotated person in 88.8% of CAUCAFall and 92.3% of LE2i box frames, with 0.8% and 0.2% ghosts. Around the fall onsets: CAUCAFall 84% / 90% / 91% on person (before / descent / floor), LE2i 98% / 96% / 95%. Six of 146 falls have under 50% coverage during the descent: `caucafall/s08/fall_forward`, `s08/fall_left`, `s08/fall_right`, `s06/fall_left` (no pose at all on the floor, even with the heavy model), `le2i/coffee_room_02/video_54` and `le2i/home_01/video_15`. They stay in the data: the live system will meet the same situations.
+
 ## Splits
 
 Committed in `configs/splits/`. CAUCAFall: train S03, S04, S06–S09; val S05, S10; test S01, S02 (seed 42). LE2i: stratified by fall / no fall, 78 / 26 / 26 clips. Replay: all test.
