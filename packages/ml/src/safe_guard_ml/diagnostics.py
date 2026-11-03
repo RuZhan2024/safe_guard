@@ -44,7 +44,7 @@ def alert_rows(
 def save_scores(path: Path, scores: ClipScores) -> None:
     """Save window end times, calibrated probabilities and the left-view flag per clip
     (``<clip>|t``, ``<clip>|p``, ``<clip>|left``)."""
-    arrays: dict[str, np.ndarray] = {}
+    arrays: dict[str, Any] = {}  # Any: numpy stubs would match a value to allow_pickle
     for clip_id, track in scores.items():
         key = clip_id.replace("/", "~")
         arrays[f"{key}|t"] = track.times
