@@ -8,6 +8,8 @@
 *.jpg binary
 *.ico binary
 *.task binary
+*.onnx binary
+*.npz binary
 
 # Git LFS (ADR 0007)
 models/**/*.onnx filter=lfs diff=lfs merge=lfs -text
