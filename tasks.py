@@ -61,16 +61,43 @@ def _npm() -> list[str]:
     raise TaskError("npm was not found. Install Node.js 22 from https://nodejs.org and retry.")
 
 
-def run(cmd: Sequence[str], *, cwd: Path = ROOT) -> None:
-    """Echo and run one command; stop the task on failure."""
+def run(cmd: Sequence[str], *, cwd: Path = ROOT, log: Path | None = None) -> None:
+    """Echo and run one command; stop the task on failure.
+
+    With ``log``, output is shown on screen and also written to that file.
+    """
     shown = " ".join(cmd)
     rel = cwd.relative_to(ROOT).as_posix() if cwd != ROOT else "."
     print(f"\n>>> [{rel}] {shown}", flush=True)
     if DRY_RUN:
         return
-    result = subprocess.run(list(cmd), cwd=cwd, check=False)
-    if result.returncode != 0:
-        raise TaskError(f"command failed with exit code {result.returncode}: {shown}")
+    if log is None:
+        returncode = subprocess.run(list(cmd), cwd=cwd, check=False).returncode
+    else:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        with (
+            log.open("w", encoding="utf-8") as fh,
+            subprocess.Popen(
+                list(cmd),
+                cwd=cwd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            ) as proc,
+        ):
+            fh.write(f"$ {shown}\n")
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                print(line, end="", flush=True)
+                fh.write(line)
+                fh.flush()
+            returncode = proc.wait()
+    if returncode != 0:
+        raise TaskError(f"command failed with exit code {returncode}: {shown}")
 
 
 def uv(*args: str) -> None:
@@ -152,6 +179,26 @@ def task_check() -> None:
     task_test()
 
 
+LOGS = ROOT / "data" / "logs"
+
+
+def sg_ml(*args: str, log: str) -> None:
+    run([*_uv(), "run", "sg-ml", *args], log=LOGS / log)
+
+
+def task_poses() -> None:
+    """Build the clip index, download the pose model, extract poses (3-clip trial first), QA.
+
+    Logs go to data/logs/. Safe to re-run: finished clips are skipped.
+    """
+    sg_ml("ingest", log="ingest.log")
+    sg_ml("fetch-pose-model", log="fetch-pose-model.log")
+    sg_ml("extract-poses", "--limit", "3", log="extract-trial.log")
+    sg_ml("extract-poses", log="extract.log")
+    sg_ml("pose-qa", log="pose-qa.log")
+    print(f"\nPoses done. Logs are in {LOGS}.")
+
+
 def task_audit() -> None:
     """Report known vulnerabilities in web dependencies (npm audit)."""
     npm("audit")
@@ -175,6 +222,7 @@ TASKS: dict[str, Callable[[], None]] = {
     "check": task_check,
     "build": task_build,
     "audit": task_audit,
+    "poses": task_poses,
 }
 
 
