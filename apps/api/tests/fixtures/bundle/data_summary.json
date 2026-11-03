@@ -1,0 +1,4 @@
+{
+ "train": "synthetic 12 clips (4 falls)",
+ "validation": "synthetic 3 clips (1 falls)"
+}

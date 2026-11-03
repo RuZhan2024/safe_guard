@@ -1,0 +1,165 @@
+format_version: 1
+name: safe-guard
+version: 3.0.0-rc.1
+created_utc: '2026-11-03T22:51:45+00:00'
+model_file: model.onnx
+model_sha256: 075edf6ebcad5cfbabf17d39c69f7729b84fedd9ce443082fcdd0b50bc120d18
+input_name: features
+output_name: logit
+opset: 18
+features:
+  version: v2
+  rate_hz: 25.0
+  window_s: 2.0
+  stride_s: 0.25
+  max_gap_s: 0.5
+  hold_s: 0.2
+  joints:
+  - 0
+  - 11
+  - 12
+  - 13
+  - 14
+  - 15
+  - 16
+  - 23
+  - 24
+  - 25
+  - 26
+  - 27
+  - 28
+  min_core_in_frame: 0.0
+  min_core_visibility: 0.0
+  edge_margin: 0.01
+  min_valid_fraction: 0.5
+pose_model:
+  name: pose_landmarker_heavy
+  version: 1
+  sha256: 64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b
+  url: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
+temperature: 1.770377352138607
+default_preset: balanced
+presets:
+  balanced:
+    ema_alpha: 0.3
+    enter_threshold: 0.65
+    exit_threshold: 0.55
+    k: 1
+    n: 1
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+  sensitive:
+    ema_alpha: 0.3
+    enter_threshold: 0.65
+    exit_threshold: 0.55
+    k: 1
+    n: 1
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+  conservative:
+    ema_alpha: 0.3
+    enter_threshold: 0.7
+    exit_threshold: 0.6
+    k: 2
+    n: 3
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+metrics:
+  caucafall test:
+    window_ap: 0.9647723553774068
+    n_falls: 10
+    n_detected: 10
+    recall: 1.0
+    precision: 0.9090909090909091
+    n_adl_clips: 10
+    adl_clips_with_alert: 1
+    false_alerts_adl: 1
+    false_alerts_per_hour: 40.67796610169492
+    correct_clips: 19
+    n_clips: 20
+    median_delay_s: 2.2750000000000004
+  le2i test:
+    window_ap: 0.903916175307723
+    n_falls: 19
+    n_detected: 15
+    recall: 0.7894736842105263
+    precision: 1.0
+    n_adl_clips: 7
+    adl_clips_with_alert: 0
+    false_alerts_adl: 0
+    false_alerts_per_hour: 0.0
+    correct_clips: 22
+    n_clips: 26
+    median_delay_s: 2.4167760000000005
+  replay test:
+    window_ap: null
+    n_falls: 12
+    n_detected: 8
+    recall: 0.6666666666666666
+    precision: 0.8888888888888888
+    n_adl_clips: 12
+    adl_clips_with_alert: 1
+    false_alerts_adl: 1
+    false_alerts_per_hour: 11.484474691620585
+    correct_clips: 19
+    n_clips: 24
+    median_delay_s: null
+runtime_metrics:
+  caucafall test:
+    n_falls: 10
+    n_detected: 10
+    n_adl_clips: 10
+    false_alerts_adl: 1
+    recall: 1.0
+    precision: 0.9090909090909091
+    false_alerts_per_hour: 40.67796610169492
+    median_delay_s: 2.2750000000000004
+    adl_clips_with_alert: 1
+    correct_clips: 19
+    n_clips: 20
+  le2i test:
+    n_falls: 19
+    n_detected: 15
+    n_adl_clips: 7
+    false_alerts_adl: 0
+    recall: 0.7894736842105263
+    precision: 1.0
+    false_alerts_per_hour: 0.0
+    median_delay_s: 2.4167760000000005
+    adl_clips_with_alert: 0
+    correct_clips: 22
+    n_clips: 26
+  replay test:
+    n_falls: 12
+    n_detected: 8
+    n_adl_clips: 12
+    false_alerts_adl: 1
+    recall: 0.6666666666666666
+    precision: 0.8888888888888888
+    false_alerts_per_hour: 11.484474691620585
+    median_delay_s: null
+    adl_clips_with_alert: 1
+    correct_clips: 19
+    n_clips: 24
+gates:
+- name: 'CAUCAFall test: event recall >= 0.95'
+  passed: true
+  detail: falls 10/10, ADL clips with an alert 1/10, clips correct 19/20
+- name: 'Replay: >= 23/24 clips correct with 0 missed falls'
+  passed: false
+  detail: falls 8/12, ADL clips with an alert 1/12, clips correct 19/24
+accepted_failed_gates: Replay gate not met (19/24; 4 falls away from the overhead
+  camera missed). Accepted to build the product; to be retrained with target-camera
+  footage. See docs/experiments.md.
+provenance:
+  run: 20261103-222528-mixed_tcn
+  experiment: mixed_tcn
+  config_file: configs/experiments/mixed_tcn.yaml
+  git: 71d7ef7
+  index_fingerprint: 1819db80b4b2b1db
+  poses: pose_landmarker_heavy-v1-64437af8
+  torch: 2.15.0+cpu
+  trained_utc: '2026-11-03T22:25:28+00:00'

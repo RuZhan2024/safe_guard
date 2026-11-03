@@ -1,0 +1,4 @@
+{
+ "train": "caucafall 60 clips (30 falls), le2i 78 clips (58 falls)",
+ "validation": "caucafall 20 clips (10 falls), le2i 26 clips (19 falls)"
+}

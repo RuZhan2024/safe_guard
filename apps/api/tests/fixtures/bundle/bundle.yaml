@@ -1,0 +1,113 @@
+format_version: 1
+name: test-fixture
+version: dev
+created_utc: '2026-11-03T23:12:28+00:00'
+model_file: model.onnx
+model_sha256: 532f14e503386258040286a7aea81716fdf269abc511655a804eaf111f57e8e7
+input_name: features
+output_name: logit
+opset: 18
+features:
+  version: v2
+  rate_hz: 25.0
+  window_s: 2.0
+  stride_s: 0.25
+  max_gap_s: 0.5
+  hold_s: 0.2
+  joints:
+  - 0
+  - 11
+  - 12
+  - 13
+  - 14
+  - 15
+  - 16
+  - 23
+  - 24
+  - 25
+  - 26
+  - 27
+  - 28
+  min_core_in_frame: 0.0
+  min_core_visibility: 0.0
+  edge_margin: 0.01
+  min_valid_fraction: 0.5
+pose_model:
+  name: pose_landmarker_heavy
+  version: 1
+  sha256: 64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b
+  url: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
+temperature: 0.050000000002721465
+default_preset: balanced
+presets:
+  balanced:
+    ema_alpha: 1.0
+    enter_threshold: 0.5
+    exit_threshold: 0.4
+    k: 1
+    n: 1
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+  sensitive:
+    ema_alpha: 1.0
+    enter_threshold: 0.5
+    exit_threshold: 0.4
+    k: 1
+    n: 1
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+  conservative:
+    ema_alpha: 1.0
+    enter_threshold: 0.5
+    exit_threshold: 0.4
+    k: 1
+    n: 1
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+metrics:
+  synthetic test:
+    window_ap: 0.9033816425120772
+    n_falls: 1
+    n_detected: 1
+    recall: 1.0
+    precision: 1.0
+    n_adl_clips: 2
+    adl_clips_with_alert: 0
+    false_alerts_adl: 0
+    false_alerts_per_hour: 0.0
+    correct_clips: 3
+    n_clips: 3
+    median_delay_s: 2.084250052986991
+runtime_metrics:
+  synthetic test:
+    n_falls: 1
+    n_detected: 1
+    n_adl_clips: 2
+    false_alerts_adl: 0
+    recall: 1.0
+    precision: 1.0
+    false_alerts_per_hour: 0.0
+    median_delay_s: 2.084250052986991
+    adl_clips_with_alert: 0
+    correct_clips: 3
+    n_clips: 3
+gates:
+- name: 'CAUCAFall test: event recall >= 0.95'
+  passed: false
+  detail: set not evaluated
+- name: 'Replay: >= 23/24 clips correct with 0 missed falls'
+  passed: false
+  detail: set not evaluated
+accepted_failed_gates: null
+provenance:
+  run: 20261103-231225-smoke
+  experiment: smoke
+  config_file: null
+  git: 9a87159-dirty
+  index_fingerprint: f267bb1be9d112d6
+  poses: null
+  torch: 2.15.0+cpu
+  trained_utc: '2026-11-03T23:12:25+00:00'

@@ -1,0 +1,31 @@
+[
+ {
+  "set": "synthetic test",
+  "clip_id": "synthetic/walk_05",
+  "has_fall": false,
+  "detected": false,
+  "false_alerts": 0,
+  "alerts_s": [],
+  "correct": true
+ },
+ {
+  "set": "synthetic test",
+  "clip_id": "synthetic/sit_05",
+  "has_fall": false,
+  "detected": false,
+  "false_alerts": 0,
+  "alerts_s": [],
+  "correct": true
+ },
+ {
+  "set": "synthetic test",
+  "clip_id": "synthetic/fall_05",
+  "has_fall": true,
+  "detected": true,
+  "false_alerts": 0,
+  "alerts_s": [
+   5.0
+  ],
+  "correct": true
+ }
+]
