@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+*.egg-info/
+
+# Node / web
+node_modules/
+apps/web/dist/
+apps/web/test-results/
+apps/web/playwright-report/
+
+# Data and ML outputs (never committed)
+data/
+runs/
+*.npz
+*.pt
+*.ckpt
+
+# Local databases and secrets
+*.sqlite3
+*.db
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+._*
+Thumbs.db
+.idea/
