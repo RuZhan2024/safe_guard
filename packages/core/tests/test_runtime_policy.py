@@ -16,9 +16,10 @@ def _random_sequence(seed: int) -> PoseSequence:
     dt = rng.integers(25, 90, size=200)  # irregular camera timing
     t = np.cumsum(dt).astype(np.int64)
     pres = (rng.random(200) > 0.2).astype(np.float32)
-    lms = rng.random((200, NUM_LANDMARKS, 3)).astype(np.float32)
+    lms = rng.uniform(0.05, 0.95, (200, NUM_LANDMARKS, 3)).astype(np.float32)
     lms[pres == 0] = np.nan
-    return PoseSequence(t, lms, rng.random((200, NUM_LANDMARKS)).astype(np.float32), pres)
+    vis = rng.uniform(0.6, 1.0, (200, NUM_LANDMARKS)).astype(np.float32)
+    return PoseSequence(t, lms, vis, pres)
 
 
 def _predict(x: np.ndarray) -> float:
@@ -39,6 +40,7 @@ def test_streaming_matches_offline_scoring(seed: int) -> None:
             seq.visibility[i] if present else None,
         )
     assert len(online) == len(offline) > 10
+    assert sum(sc.p > 0 for sc in offline) > len(offline) // 2  # the model path is exercised
     for a, b in zip(online, offline, strict=True):
         assert a.end_ms == b.end_ms
         assert a.p == b.p  # bit-identical
@@ -102,3 +104,18 @@ def test_policy_config_validation() -> None:
         PolicyConfig(enter_threshold=0.3, exit_threshold=0.5)
     with pytest.raises(ValueError, match="k must not exceed n"):
         PolicyConfig(k=4, n=3)
+
+
+def test_unscorable_windows_score_zero_without_calling_the_model() -> None:
+    seq = _random_sequence(3)
+    empty = PoseSequence(seq.t_ms, seq.landmarks, seq.visibility, np.zeros(len(seq), np.float32))
+    calls: list[int] = []
+
+    def predict(x: np.ndarray) -> float:
+        calls.append(1)
+        return 0.9
+
+    scores = score_sequence(empty, predict, SPEC, aspect=1.0)
+    assert scores
+    assert all(s.p == 0.0 for s in scores)
+    assert not calls

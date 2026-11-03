@@ -71,11 +71,14 @@ def render_report(
     lines = [f"# {title}", ""]
     lines += [f"- {k}: `{v}`" for k, v in meta.items()]
     lines += ["", "## Data (windows)", ""]
-    lines += ["| Set | Clips | Windows | Positive | Negative | Ignored |", "|" + " --- |" * 6]
+    lines += [
+        "| Set | Clips | Windows | Positive | Negative | Ignored | of which unscorable |",
+        "|" + " --- |" * 7,
+    ]
     for name, s in data_summary.items():
         lines.append(
             f"| {name} | {s['clips']:.0f} | {s['windows']:.0f} | {s['positive']:.0f} | "
-            f"{s['negative']:.0f} | {s['ignored']:.0f} |"
+            f"{s['negative']:.0f} | {s['ignored']:.0f} | {s.get('unscorable', 0):.0f} |"
         )
     lines += ["", "## Calibration (validation)", ""]
     lines += [f"- {k}: {v:.4f}" for k, v in calibration.items()]

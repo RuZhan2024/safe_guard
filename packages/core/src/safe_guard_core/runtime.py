@@ -3,7 +3,8 @@
 :class:`StreamScorer` is fed one frame at a time (the API path) and emits a score every
 ``stride_s``. :func:`score_sequence` scores a recorded :class:`PoseSequence` in one go
 (the evaluation path). Both call the same window code and produce identical results.
-The model is any callable ``features[T, F] -> probability``.
+The model is any callable ``features[T, F] -> probability``. Windows without enough valid
+pose frames are not passed to the model and score 0.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from safe_guard_core.features import FeatureSpec, window_ends, window_features
+from safe_guard_core.features import FeatureSpec, scorable, window_ends, window_features
 from safe_guard_core.poses import NUM_LANDMARKS, PoseSequence
 
 Predictor = Callable[[npt.NDArray[np.float32]], float]
@@ -26,12 +27,16 @@ class Score:
     p: float
 
 
+def _score(predict: Predictor, feats: npt.NDArray[np.float32], spec: FeatureSpec) -> float:
+    return float(predict(feats)) if scorable(feats, spec) else 0.0
+
+
 def score_sequence(
     seq: PoseSequence, predict: Predictor, spec: FeatureSpec, aspect: float
 ) -> list[Score]:
     """Score every window of a recorded sequence (window ends from :func:`window_ends`)."""
     return [
-        Score(float(end), float(predict(window_features(seq, float(end), spec, aspect))))
+        Score(float(end), _score(predict, window_features(seq, float(end), spec, aspect), spec))
         for end in window_ends(seq, spec)
     ]
 
@@ -76,7 +81,8 @@ class StreamScorer:
         scores: list[Score] = []
         while self._next_end <= t_ms:
             seq = self._buffer()
-            p = float(self.predict(window_features(seq, self._next_end, self.spec, self.aspect)))
+            feats = window_features(seq, self._next_end, self.spec, self.aspect)
+            p = _score(self.predict, feats, self.spec)
             scores.append(Score(self._next_end, p))
             self._next_end += self.spec.stride_s * 1000.0
         self._trim()

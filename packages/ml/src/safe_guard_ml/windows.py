@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 
-from safe_guard_core.features import FeatureSpec, window_ends, window_features
+from safe_guard_core.features import FeatureSpec, scorable, window_ends, window_features
 from safe_guard_core.poses import PoseSequence
 from safe_guard_ml.augment import augment_segment
 from safe_guard_ml.experiment import AugmentConfig, LabelRule
@@ -58,7 +58,9 @@ class WindowSet:
     """All scoring windows of a set of clips, with labels.
 
     ``features(i)`` computes the model input of sample ``i``; pass ``rng`` and an
-    :class:`AugmentConfig` to get a randomly augmented version for training.
+    :class:`AugmentConfig` to get a randomly augmented version for training. Windows
+    without enough valid pose frames (:func:`safe_guard_core.features.scorable`) get
+    weight 0: the product never scores them, so they are not trained on either.
     """
 
     def __init__(
@@ -86,6 +88,12 @@ class WindowSet:
                 label, weight = window_label(clip, float(end) / 1000.0, spec.window_s, rule)
                 self.samples.append(Sample(ci, float(end), label, weight))
         self._cache: npt.NDArray[np.float32] | None = None
+        feats = self.all_features()
+        self.scorable = np.array([scorable(f, spec) for f in feats], dtype=np.bool_)
+        self.samples = [
+            s if ok else replace(s, weight=0.0)
+            for s, ok in zip(self.samples, self.scorable.tolist(), strict=True)
+        ]
 
     def __len__(self) -> int:
         return len(self.samples)
@@ -167,4 +175,5 @@ class WindowSet:
             "positive": float(((y == 1) & (w > 0)).sum()),
             "negative": float(((y == 0) & (w > 0)).sum()),
             "ignored": float((w == 0).sum()),
+            "unscorable": float((~self.scorable).sum()),
         }

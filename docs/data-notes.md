@@ -31,6 +31,13 @@ MUVIM (297 fall and 99 non-fall recordings) is on disk but not ingested; see ADR
 
    After re-extracting everything with the heavy model (pose QA, 2026-11-03), poses are on the annotated person in 88.8% of CAUCAFall and 92.3% of LE2i box frames, with 0.8% and 0.2% ghosts. Around the fall onsets: CAUCAFall 84% / 90% / 91% on person (before / descent / floor), LE2i 98% / 96% / 95%. Six of 146 falls have under 50% coverage during the descent: `caucafall/s08/fall_forward`, `s08/fall_left`, `s08/fall_right`, `s06/fall_left` (no pose at all on the floor, even with the heavy model), `le2i/coffee_room_02/video_54` and `le2i/home_01/video_15`. They stay in the data: the live system will meet the same situations.
 
+8. **The replay false alarms came from people walking out of shot under the camera, not from the activities themselves.** First baseline runs (2026-11-03, `runs/20261103-2131*`) raised false alerts in 7–9 of the 12 replay ADL clips and missed 3–6 of 12 replay falls. Alert diagnostics and frame checks showed:
+   - every inspected false alert fired as the person left the frame under the high-mounted camera: a large body cut off by the bottom edge, lying sideways along it and dropping fast, then disappearing;
+   - the missed falls (`*_1` clips) happen within the first ~4 s while the person enters from under the camera, so the descent is never seen with a whole body;
+   - one run alerted on windows with no pose at all (score 0.47 with a low threshold).
+
+   Fix (FeatureSpec v2, applied in training and in the product alike): a frame is usable only if at least 6 of the 8 core joints (shoulders, hips, knees, ankles) are visible inside the image; a window with fewer than 50% valid frames is not scored (score 0, never an alert) and not trained on.
+
 ## Splits
 
 Committed in `configs/splits/`. CAUCAFall: train S03, S04, S06–S09; val S05, S10; test S01, S02 (seed 42). LE2i: stratified by fall / no fall, 78 / 26 / 26 clips. Replay: all test.

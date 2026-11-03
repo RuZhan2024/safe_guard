@@ -7,7 +7,11 @@ identical features (see :mod:`safe_guard_core.runtime`).
 
 Steps:
 
-1. **Resample** the detected frames onto a fixed grid of ``rate_hz`` ending at ``end_ms``.
+0. **Usable frames**: a frame counts only if a person was detected *and* most of the core
+   body (shoulders, hips, knees, ankles) is visible inside the image. A body cut off by
+   the frame edge (someone walking under the camera or out of view) gives misleading
+   poses, so such frames are treated as missing.
+1. **Resample** the usable frames onto a fixed grid of ``rate_hz`` ending at ``end_ms``.
    Gaps up to ``max_gap_s`` between detections are linearly interpolated; after the last
    detection the pose is held for up to ``hold_s``. Other grid points are marked invalid.
 2. **Normalise** the window: subtract the median hip centre and divide by the median torso
@@ -15,6 +19,9 @@ Steps:
    motion *within* the window (a fall still shows as a large drop of the hips).
 3. **Featurise** each frame: positions and velocities of a 13-joint body subset, joint
    visibility, torso orientation, and a valid-frame flag.
+
+A window with fewer than ``min_valid_fraction`` valid frames is not scorable: it never
+produces an alert (score 0) and is not used for training (see :func:`scorable`).
 """
 
 from __future__ import annotations
@@ -39,6 +46,12 @@ BODY13: tuple[int, ...] = (
     L.LEFT_HIP, L.RIGHT_HIP, L.LEFT_KNEE, L.RIGHT_KNEE, L.LEFT_ANKLE, L.RIGHT_ANKLE,
 )  # fmt: skip
 
+#: Joints that must be visible inside the image for a frame to be usable.
+CORE_JOINTS: tuple[int, ...] = (
+    L.LEFT_SHOULDER, L.RIGHT_SHOULDER, L.LEFT_HIP, L.RIGHT_HIP,
+    L.LEFT_KNEE, L.RIGHT_KNEE, L.LEFT_ANKLE, L.RIGHT_ANKLE,
+)  # fmt: skip
+
 MIN_SCALE = 1e-3
 
 
@@ -47,13 +60,17 @@ class FeatureSpec(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    version: Literal["v1"] = "v1"
+    version: Literal["v2"] = "v2"
     rate_hz: float = Field(default=25.0, gt=0)
     window_s: float = Field(default=2.0, gt=0)
     stride_s: float = Field(default=0.25, gt=0)
     max_gap_s: float = Field(default=0.5, ge=0)
     hold_s: float = Field(default=0.2, ge=0)
     joints: tuple[int, ...] = BODY13
+    min_core_in_frame: float = Field(default=0.75, ge=0, le=1)
+    min_core_visibility: float = Field(default=0.5, ge=0, le=1)
+    edge_margin: float = Field(default=0.01, ge=0, lt=0.5)
+    min_valid_fraction: float = Field(default=0.5, ge=0, le=1)
 
     @property
     def n_frames(self) -> int:
@@ -85,6 +102,19 @@ class Window:
     valid: BoolArray  # [T]
 
 
+def usable_frames(seq: PoseSequence, spec: FeatureSpec) -> BoolArray:
+    """Frames with a detected person whose core body is visible inside the image."""
+    if len(seq) == 0:
+        return np.zeros((0,), dtype=np.bool_)
+    core = list(CORE_JOINTS)
+    xy = seq.landmarks[:, core, :2]
+    m = spec.edge_margin
+    with np.errstate(invalid="ignore"):
+        inside = np.all((xy >= m) & (xy <= 1.0 - m), axis=2)
+    seen = inside & (seq.visibility[:, core] >= spec.min_core_visibility)
+    return (seq.presence > 0) & (seen.mean(axis=1) >= spec.min_core_in_frame)
+
+
 def resample_window(seq: PoseSequence, end_ms: float, spec: FeatureSpec, aspect: float) -> Window:
     """Resample the frames at or before ``end_ms`` onto the window grid (causal)."""
     n = spec.n_frames
@@ -95,7 +125,7 @@ def resample_window(seq: PoseSequence, end_ms: float, spec: FeatureSpec, aspect:
     valid = np.zeros((n,), dtype=np.bool_)
 
     upto = int(np.searchsorted(seq.t_ms, end_ms, side="right"))
-    det = np.flatnonzero(seq.presence[:upto] > 0)
+    det = np.flatnonzero(usable_frames(seq, spec)[:upto])
     if det.size == 0:
         return Window(grid, xy, vis, valid)
     t_det = seq.t_ms[det].astype(np.float64)
@@ -161,6 +191,11 @@ def featurize(win: Window, spec: FeatureSpec) -> FloatArray:
         raise AssertionError("feature layout does not match FeatureSpec.n_features")
     out[v] = feats[v]
     return out
+
+
+def scorable(features: FloatArray, spec: FeatureSpec) -> bool:
+    """Whether a window has enough valid frames to be scored (``valid`` is the last column)."""
+    return bool(features[:, -1].mean() >= spec.min_valid_fraction) if features.size else False
 
 
 def window_features(

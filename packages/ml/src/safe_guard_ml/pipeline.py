@@ -39,6 +39,8 @@ def _select(index: ClipIndex, datasets: Sequence[str], split: str) -> list[Clip]
 
 
 def clip_scores(windows: WindowSet, probs: npt.NDArray[np.float64]) -> ClipScores:
+    """Per-clip scores; windows the product would not score are set to 0, as in the API."""
+    probs = np.where(windows.scorable, probs, 0.0)
     out: dict[str, tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = {}
     for clip_id, idx in windows.clip_indices().items():
         times = np.array([windows.samples[i].end_ms / 1000.0 for i in idx], dtype=np.float64)

@@ -18,7 +18,7 @@ SPEC = FeatureSpec(rate_hz=10, window_s=1.0, stride_s=0.5, max_gap_s=0.3, hold_s
 
 
 def standing(n: int, fps: float = 10.0, drop_from: int | None = None) -> PoseSequence:
-    """Upright figure; from ``drop_from`` the whole body slides down 0.05 per frame."""
+    """Upright figure; from ``drop_from`` the whole body slides down 0.02 per frame."""
     rng = np.random.default_rng(1)
     base = rng.uniform(0.3, 0.7, size=(NUM_LANDMARKS, 3)).astype(np.float32)
     base[L.LEFT_SHOULDER, :2] = (0.45, 0.30)
@@ -28,7 +28,7 @@ def standing(n: int, fps: float = 10.0, drop_from: int | None = None) -> PoseSeq
     lms = np.repeat(base[None], n, axis=0)
     if drop_from is not None:
         for i in range(drop_from, n):
-            lms[i, :, 1] += 0.05 * (i - drop_from + 1)
+            lms[i, :, 1] += 0.02 * min(i - drop_from + 1, 12)
     return PoseSequence(
         t_ms=np.round(np.arange(n) * 1000 / fps).astype(np.int64),
         landmarks=lms,
@@ -82,8 +82,8 @@ def test_fall_shows_as_hip_drop_and_velocity() -> None:
     names = SPEC.feature_names()
     hip_y = f[:, names.index(f"pos_y_{L.LEFT_HIP}")]
     vel_y = f[:, names.index(f"vel_y_{L.LEFT_HIP}")]
-    assert hip_y[-1] > hip_y[0] + 1.0  # image y grows downwards
-    assert (vel_y[1:] > 0).all()
+    assert hip_y[-1] > hip_y[0] + 0.5  # image y grows downwards (torso length 0.25)
+    assert (vel_y[1:10] > 0).all()
     still = window_features(seq, 1400, SPEC, 1.0)
     assert np.abs(still[:, names.index(f"vel_y_{L.LEFT_HIP}")]).max() < 1e-4
     assert still[:, names.index("torso_cos")].min() > 0.9  # upright
@@ -109,3 +109,23 @@ def test_feature_spec_defaults() -> None:
     assert spec.n_frames == 50
     with pytest.raises(ValueError, match="greater than 0"):
         FeatureSpec(rate_hz=0)
+
+
+def test_body_cut_off_by_the_frame_is_not_usable() -> None:
+    from safe_guard_core.features import scorable, usable_frames
+
+    seq = standing(15)
+    lms = seq.landmarks.copy()
+    lms[8:, L.LEFT_ANKLE, 1] = 1.2  # ankles and knees below the image edge
+    lms[8:, L.RIGHT_ANKLE, 1] = 1.2
+    lms[8:, L.LEFT_KNEE, 1] = 1.05
+    vis = seq.visibility.copy()
+    vis[:4, L.LEFT_HIP] = 0.1  # one hidden joint is tolerated
+    cut = PoseSequence(seq.t_ms, lms, vis, seq.presence)
+    usable = usable_frames(cut, SPEC)
+    assert usable[:8].all()
+    assert not usable[8:].any()
+    early = window_features(cut, 700, SPEC, 1.0)
+    late = window_features(cut, 1400, SPEC, 1.0)  # only frames 5-7 usable, then held 0.15 s
+    assert scorable(early, SPEC)
+    assert not scorable(late, SPEC)
