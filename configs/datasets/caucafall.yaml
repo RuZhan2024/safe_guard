@@ -1,0 +1,12 @@
+# CAUCAFall: 10 subjects x 10 activities (5 fall types, 5 ADL), one 720x480 20 fps video each.
+# Per-frame labels mark "fall" from the fall onwards, including lying on the floor.
+name: caucafall
+adapter: caucafall
+root: raw/CAUCAFall/CAUCAFall
+fall_label: onset_to_end
+description: >-
+  Fall and ADL recordings of 10 subjects in one room. Primary training and test dataset.
+split:
+  strategy: group        # whole subjects per split: no subject appears in two splits
+  seed: 42
+  fractions: {train: 0.6, val: 0.2, test: 0.2}

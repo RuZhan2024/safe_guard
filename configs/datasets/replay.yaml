@@ -1,0 +1,125 @@
+# Self-recorded clips (640x480, 15 fps, about 25-30 s each): 12 falls and 12 ADL
+# in a corridor and a kitchen. External test set only: never used for training,
+# tuning or threshold fitting (ADR 0003).
+#
+# TODO(M1-06): watch each fall clip and fill in fall_start_s (the moment the person
+# starts to fall) and fall_end_s (the moment they reach the floor), in seconds from the
+# start of the clip. Fall clips without both values are skipped by `sg-ml ingest`.
+name: replay
+adapter: replay
+root: replay_clips
+fall_label: descent
+description: >-
+  Own recordings in two rooms with front, back and side falls. External test set.
+split:
+  strategy: fixed
+  split: test
+clips:
+  - path: corridor/corridor_back_1.mp4
+    environment: corridor
+    label: fall
+    view: back
+    fall_start_s: null
+    fall_end_s: null
+  - path: corridor/corridor_back_2.mp4
+    environment: corridor
+    label: fall
+    view: back
+    fall_start_s: null
+    fall_end_s: null
+  - path: corridor/corridor_front_1.mp4
+    environment: corridor
+    label: fall
+    view: front
+    fall_start_s: null
+    fall_end_s: null
+  - path: corridor/corridor_front_2.mp4
+    environment: corridor
+    label: fall
+    view: front
+    fall_start_s: null
+    fall_end_s: null
+  - path: corridor/corridor_side_1.mp4
+    environment: corridor
+    label: fall
+    view: side
+    fall_start_s: null
+    fall_end_s: null
+  - path: corridor/corridor_side_2.mp4
+    environment: corridor
+    label: fall
+    view: side
+    fall_start_s: null
+    fall_end_s: null
+  - path: corridor_adl/corridor_bend_1.mp4
+    environment: corridor
+    label: adl
+  - path: corridor_adl/corridor_bend_2.mp4
+    environment: corridor
+    label: adl
+  - path: corridor_adl/corridor_squat_1.mp4
+    environment: corridor
+    label: adl
+  - path: corridor_adl/corridor_squat_2.mp4
+    environment: corridor
+    label: adl
+  - path: corridor_adl/corridor_walk_1.mp4
+    environment: corridor
+    label: adl
+  - path: corridor_adl/corridor_walk_2.mp4
+    environment: corridor
+    label: adl
+  - path: kitchen/kitchen_back_1.mp4
+    environment: kitchen
+    label: fall
+    view: back
+    fall_start_s: null
+    fall_end_s: null
+  - path: kitchen/kitchen_back_2.mp4
+    environment: kitchen
+    label: fall
+    view: back
+    fall_start_s: null
+    fall_end_s: null
+  - path: kitchen/kitchen_front_1.mp4
+    environment: kitchen
+    label: fall
+    view: front
+    fall_start_s: null
+    fall_end_s: null
+  - path: kitchen/kitchen_front_2.mp4
+    environment: kitchen
+    label: fall
+    view: front
+    fall_start_s: null
+    fall_end_s: null
+  - path: kitchen/kitchen_side_1.mp4
+    environment: kitchen
+    label: fall
+    view: side
+    fall_start_s: null
+    fall_end_s: null
+  - path: kitchen/kitchen_side_2.mp4
+    environment: kitchen
+    label: fall
+    view: side
+    fall_start_s: null
+    fall_end_s: null
+  - path: kitchen_adl/kitchen_lie_1.mp4
+    environment: kitchen
+    label: adl
+  - path: kitchen_adl/kitchen_lie_2.mp4
+    environment: kitchen
+    label: adl
+  - path: kitchen_adl/kitchen_sit_1.mp4
+    environment: kitchen
+    label: adl
+  - path: kitchen_adl/kitchen_sit_2.mp4
+    environment: kitchen
+    label: adl
+  - path: kitchen_adl/kitchen_sit_bend_1.mp4
+    environment: kitchen
+    label: adl
+  - path: kitchen_adl/kitchen_walk_1.mp4
+    environment: kitchen
+    label: adl

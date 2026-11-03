@@ -1,0 +1,24 @@
+# LE2i (Dijon): 320x240 at 25 fps (Home_01 is 24 fps). Annotations give the first and last
+# frame of the fall itself, so intervals cover only the descent.
+name: le2i
+adapter: le2i
+root: raw/LE2i
+fall_label: descent
+description: >-
+  Falls and ADL in four annotated scenes. Used for training and for cross-dataset tests.
+scenes:
+  - Coffee_room_01
+  - Coffee_room_02
+  - Home_01
+  - Home_02
+excluded_scenes:
+  "Lecture room": no annotation files
+  Office: no annotation files
+split:
+  # LE2i has no subject ids and only two distinct rooms, so subject- or room-grouped
+  # splits are not possible. Clips are split individually, stratified by fall/no fall.
+  # Actors and rooms repeat across splits: treat LE2i test numbers as optimistic and rely
+  # on CAUCAFall (subject-grouped) and the replay set for headline results.
+  strategy: stratified
+  seed: 42
+  fractions: {train: 0.6, val: 0.2, test: 0.2}

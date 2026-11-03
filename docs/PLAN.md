@@ -153,11 +153,11 @@ Key decisions:
 
 ## 6. ML pipeline design
 
-**Stage 1: Ingest.** Dataset adapters write a unified `ClipIndex` (parquet/CSV): `clip_id, dataset, subject, scene, camera, path, fps, n_frames, falls=[(start_s, end_s)], activity`. Labels are in **seconds**, not frames, so resampling can't shift them. A `sg-ml report-data` command prints counts, durations, fall lengths and fps per dataset.
+**Stage 1: Ingest.** Dataset adapters write a unified `ClipIndex` (JSON Lines, `data/index/clips.jsonl`): `clip_id, dataset, subject, scene, camera, path, fps, n_frames, falls=[(start_s, end_s)], activity`. Labels are in **seconds**, not frames, so resampling can't shift them. A `sg-ml report-data` command prints counts, durations, fall lengths and fps per dataset.
 
 **Stage 2: Pose extraction.** PoseLandmarker in VIDEO mode → `data/poses/<clip_id>.npz` holding `t_ms`, `landmarks[T,33,3]`, `visibility[T,33]`, `presence[T]`. Cached by (video hash, pose-model hash). Runs in parallel; resumable.
 
-**Stage 3: Splits.** Grouped by subject (CAUCAFall) and by scene (LE2i), seeded, stored in `configs/splits/*.yaml` and committed. A leakage test asserts no group appears in two splits.
+**Stage 3: Splits.** Grouped by subject (CAUCAFall); stratified by clip for LE2i, which has no subject ids; seeded, stored in `configs/splits/*.yaml` and committed. A leakage test asserts no group appears in two splits.
 
 **Stage 4: Windows (on the fly).** `preprocess` (gap filling, resample to a fixed rate, for example 25 Hz) and `features` (centre + scale normalisation, velocities, joint subset) from `safe_guard_core`, so they are exactly what the API runs. Window length and stride come from config (starting point: 2.0 s / 0.25 s). Window label = overlap with a fall interval above a threshold.
 

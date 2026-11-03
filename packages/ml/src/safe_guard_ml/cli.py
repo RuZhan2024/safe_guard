@@ -1,11 +1,37 @@
-"""``sg-ml`` command-line entry point. Pipeline stages are added milestone by milestone."""
+"""``sg-ml`` command-line entry point.
+
+Run from the repository root; paths default to ``data/`` and ``configs/``.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections import Counter
+from pathlib import Path
+from typing import Annotated
 
 import typer
 
 import safe_guard_core
 import safe_guard_ml
 
-app = typer.Typer(help="Safe Guard ML pipeline.", no_args_is_help=True)
+app = typer.Typer(help="Safe Guard ML pipeline.", no_args_is_help=True, add_completion=False)
+
+DataDir = Annotated[Path, typer.Option("--data-dir", help="Data directory (git-ignored).")]
+ConfigsDir = Annotated[Path, typer.Option("--configs-dir", help="Configs directory.")]
+DatasetOpt = Annotated[
+    list[str] | None, typer.Option("--dataset", "-d", help="Limit to these datasets.")
+]
+
+
+@app.callback()
+def main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> None:
+    """Safe Guard ML pipeline."""
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.INFO,
+        format="%(levelname)s %(name)s: %(message)s",
+    )
 
 
 @app.command()
@@ -15,9 +41,213 @@ def version() -> None:
     typer.echo(f"safe-guard-core {safe_guard_core.__version__}")
 
 
-@app.callback()
-def main() -> None:
-    """Safe Guard ML pipeline."""
+# --------------------------------------------------------------------------- data
+@app.command()
+def ingest(
+    dataset: DatasetOpt = None,
+    regenerate_splits: Annotated[
+        bool, typer.Option(help="Recreate configs/splits/*.yaml instead of reusing them.")
+    ] = False,
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Scan the datasets in configs/datasets and write data/index/clips.jsonl."""
+    from safe_guard_ml.ingest import Paths, build_index
+
+    paths = Paths(data_dir=data_dir, configs_dir=configs_dir)
+    index = build_index(paths, datasets=dataset, regenerate_splits=regenerate_splits)
+    by_ds = Counter(c.dataset for c in index)
+    for name, n in sorted(by_ds.items()):
+        falls = sum(c.has_fall for c in index.filter(dataset=name))
+        typer.echo(f"{name:10} {n:4} clips  {falls:4} with a fall")
+    typer.echo(f"wrote {paths.index_file} ({len(index)} clips, fingerprint {index.fingerprint()})")
+
+
+@app.command("make-splits")
+def make_splits(
+    dataset: DatasetOpt = None,
+    force: Annotated[bool, typer.Option(help="Overwrite existing split files.")] = False,
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Create configs/splits/<dataset>.yaml (use --force to replace existing ones)."""
+    if not force:
+        existing = sorted((configs_dir / "splits").glob("*.yaml"))
+        if existing:
+            typer.echo(
+                "split files exist; pass --force to regenerate: " + ", ".join(map(str, existing))
+            )
+            raise typer.Exit(1)
+    ingest(dataset=dataset, regenerate_splits=True, data_dir=data_dir, configs_dir=configs_dir)
+
+
+@app.command("report-data")
+def report_data(
+    out: Annotated[Path, typer.Option(help="Markdown file to write.")] = Path(
+        "docs/data-report.md"
+    ),
+    data_dir: DataDir = Path("data"),
+) -> None:
+    """Summarise the clip index (counts, durations, fall intervals, splits)."""
+    from safe_guard_ml.index import ClipIndex
+    from safe_guard_ml.report import data_report
+
+    index = ClipIndex.read_jsonl(data_dir / "index" / "clips.jsonl")
+    text = data_report(index)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    typer.echo(text)
+    typer.echo(f"wrote {out}")
+
+
+# --------------------------------------------------------------------------- poses
+@app.command("fetch-pose-model")
+def fetch_pose_model_cmd(
+    data_dir: DataDir = Path("data"), configs_dir: ConfigsDir = Path("configs")
+) -> None:
+    """Download the MediaPipe pose model and verify (or record) its sha256."""
+    from safe_guard_ml.pose import fetch_pose_model
+
+    path, sha = fetch_pose_model(configs_dir / "pose.yaml", data_dir)
+    typer.echo(f"{path}  sha256={sha}")
+
+
+def _poses_dir(data_dir: Path, configs_dir: Path) -> Path:
+    from safe_guard_ml.pose import PoseConfig
+
+    return data_dir / "poses" / PoseConfig.load(configs_dir / "pose.yaml").model_id
+
+
+@app.command("extract-poses")
+def extract_poses(
+    dataset: DatasetOpt = None,
+    workers: Annotated[
+        int | None, typer.Option(help="Parallel processes (default: CPUs - 1).")
+    ] = None,
+    force: Annotated[bool, typer.Option(help="Re-extract even if up to date.")] = False,
+    limit: Annotated[
+        int | None, typer.Option(help="Only the first N clips (for a trial run).")
+    ] = None,
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Run MediaPipe Pose Landmarker on every indexed clip (resumable)."""
+    from safe_guard_ml.extract import ExtractResult, extract_many
+    from safe_guard_ml.index import ClipIndex
+    from safe_guard_ml.pose import PoseConfig, fetch_pose_model
+
+    model_path, sha = fetch_pose_model(configs_dir / "pose.yaml", data_dir)
+    cfg = PoseConfig.load(configs_dir / "pose.yaml")
+    index = ClipIndex.read_jsonl(data_dir / "index" / "clips.jsonl")
+    clips = [c for c in index if not dataset or c.dataset in dataset][:limit]
+    poses_dir = data_dir / "poses" / cfg.model_id
+    done = 0
+
+    def progress(r: ExtractResult) -> None:
+        nonlocal done
+        done += 1
+        if r.status == "failed":
+            detail = r.error
+        elif r.status == "extracted":
+            detail = f"{r.frames} frames, detected {r.detection_rate:.0%}"
+        else:
+            detail = ""
+        typer.echo(f"[{done}/{len(clips)}] {r.status:9} {r.clip_id}  {detail}")
+
+    results = extract_many(
+        clips,
+        data_dir=data_dir,
+        poses_dir=poses_dir,
+        model_path=model_path,
+        model_sha=sha,
+        options=cfg.landmarker,
+        workers=workers,
+        force=force,
+        on_result=progress,
+    )
+    counts = Counter(r.status for r in results)
+    typer.echo(f"done: {dict(counts)}  -> {poses_dir}")
+    if counts.get("failed"):
+        typer.echo(f"failures logged in {poses_dir / 'failures.jsonl'}")
+        raise typer.Exit(1)
+
+
+@app.command("pose-qa")
+def pose_qa(
+    dataset: DatasetOpt = None,
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Detection rate, visibility and gaps per clip; lists clips that need a look."""
+    from safe_guard_core.poses import PoseSequence
+    from safe_guard_ml.index import ClipIndex
+    from safe_guard_ml.qa import assess
+
+    poses_dir = _poses_dir(data_dir, configs_dir)
+    index = ClipIndex.read_jsonl(data_dir / "index" / "clips.jsonl")
+    rows = []
+    missing = []
+    for clip in index:
+        if dataset and clip.dataset not in dataset:
+            continue
+        path = poses_dir / f"{clip.clip_id}.npz"
+        if not path.exists():
+            missing.append(clip.clip_id)
+            continue
+        rows.append(assess(clip.clip_id, PoseSequence.load(path)))
+    out = poses_dir / "qa.jsonl"
+    with out.open("w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r.as_dict()) + "\n")
+    flagged = [r for r in rows if r.flagged]
+    for ds in sorted({r.clip_id.split("/")[0] for r in rows}):
+        sub = [r for r in rows if r.clip_id.startswith(ds + "/")]
+        mean_det = sum(r.detection_rate for r in sub) / len(sub)
+        typer.echo(
+            f"{ds:10} {len(sub):4} clips  mean detection {mean_det:.1%}  "
+            f"flagged {sum(r.flagged for r in sub)}"
+        )
+    for r in flagged:
+        typer.echo(f"  FLAG {r.clip_id}: {'; '.join(r.reasons)}")
+    if missing:
+        typer.echo(f"{len(missing)} clip(s) have no poses yet; run `sg-ml extract-poses`")
+    typer.echo(f"wrote {out}")
+
+
+@app.command("render-skeleton")
+def render_skeleton_cmd(
+    clip_id: str,
+    out: Annotated[
+        Path | None, typer.Option(help="Output mp4 (default: data/qa/<clip>.mp4).")
+    ] = None,
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Draw the extracted skeleton over a clip's video, for spot checks."""
+    from safe_guard_core.poses import PoseSequence
+    from safe_guard_ml.index import ClipIndex
+    from safe_guard_ml.qa import render_skeleton
+
+    clip = ClipIndex.read_jsonl(data_dir / "index" / "clips.jsonl")[clip_id]
+    seq = PoseSequence.load(_poses_dir(data_dir, configs_dir) / f"{clip_id}.npz")
+    target = out or data_dir / "qa" / f"{clip_id.replace('/', '__')}.mp4"
+    render_skeleton(data_dir / clip.video, seq, target)
+    typer.echo(f"wrote {target}")
+
+
+@app.command("make-fixture")
+def make_fixture(
+    out_dir: Annotated[Path, typer.Argument(help="Folder for the synthetic poses and index.")],
+    per_class: Annotated[int, typer.Option(help="Clips per activity.")] = 6,
+    seed: int = 0,
+) -> None:
+    """Write a small synthetic dataset (walk / sit / fall) for tests and smoke runs."""
+    from safe_guard_ml.fixtures import make_fixture_dataset
+
+    idx = make_fixture_dataset(
+        out_dir / "poses", out_dir / "index" / "clips.jsonl", n_per_class=per_class, seed=seed
+    )
+    typer.echo(f"wrote {len(idx)} synthetic clips to {out_dir}")
 
 
 if __name__ == "__main__":

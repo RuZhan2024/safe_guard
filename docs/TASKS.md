@@ -35,27 +35,29 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M1: Data
 
-- [ ] **M1-01 Dataset configs** (S): `configs/datasets/{caucafall,le2i,muvim}.yaml` with root path, file patterns, nominal fps and label source. *Needs:* M0-02.
-- [ ] **M1-02 ClipIndex schema** (S): pydantic model + parquet I/O: `clip_id, dataset, subject, scene, camera, path, fps, n_frames, duration_s, falls[(start_s,end_s)], activity, split`. Validation: falls lie inside the duration, fps > 0, unique ids.
+> **Status (2026-11-03):** code for M1 is written and tested (32 unit tests). Index built from the real data: 242 clips (see `docs/data-report.md` and `docs/data-notes.md`). Open: replay fall times (M1-06), and running pose extraction and QA on the Windows machine (M1-08 to M1-10), since the build environment cannot download the pose model.
+
+- [x] **M1-01 Dataset configs** (S): `configs/datasets/{caucafall,le2i,replay}.yaml` with root path, file patterns, nominal fps and label source. *Needs:* M0-02.
+- [x] **M1-02 ClipIndex schema** (S): pydantic model + JSON Lines I/O (`data/index/clips.jsonl`): `clip_id, dataset, subject, scene, camera, path, fps, n_frames, duration_s, falls[(start_s,end_s)], activity, split`. Validation: falls lie inside the duration, fps > 0, unique ids.
   *Done when:* round-trip and validation tests pass.
-- [ ] **M1-03 CAUCAFall adapter** (M): parse the subject/activity folders and the per-frame label txt files into fall intervals in seconds. *Needs:* M1-01, M1-02.
+- [x] **M1-03 CAUCAFall adapter** (M): parse the subject/activity folders and the per-frame label txt files into fall intervals in seconds. *Needs:* M1-01, M1-02.
   *Done when:* unit test on a small fixture folder passes; clip and fall counts match the dataset's `Dataset details.xlsx`.
-- [ ] **M1-04 LE2i adapter** (M): parse the scenes and the official annotation files (fall start/end frames) into seconds; clips without a fall become ADL. Check against the official annotations rather than the v2-generated `labels.csv`/`events.csv`. *Needs:* M1-01, M1-02.
+- [x] **M1-04 LE2i adapter** (M): parse the scenes and the official annotation files (fall start/end frames) into seconds; clips without a fall become ADL. Check against the official annotations rather than the v2-generated `labels.csv`/`events.csv`. *Needs:* M1-01, M1-02.
   *Done when:* unit test passes; counts per scene printed and checked by hand.
-- [ ] **M1-05 MUVIM adapter** (M, optional, D3): only if MUVIM stays in scope.
-- [ ] **M1-06 Replay set** (M): copy the 24 self-recorded clips to `tests/assets/replay/` (LFS) and **annotate fall start/end times** for the 12 fall clips in `configs/datasets/replay.yaml`; the ADL clips have no falls.
+- [ ] **M1-05 MUVIM adapter** (M, optional, D3): only if MUVIM stays in scope. *Deferred:* not needed unless more ADL footage is required (see data-notes.md, finding 2).
+- [ ] ⏳ **M1-06 Replay set** (M): keep the 24 self-recorded clips in `data/replay_clips/` (git-ignored) and **annotate fall start/end times** for the 12 fall clips in `configs/datasets/replay.yaml`; the ADL clips have no falls.
   *Done when:* adapter loads all 24 clips with labels; annotations double-checked by watching each clip.
-- [ ] **M1-07 Ingest and data report** (S): `sg-ml ingest` writes `data/index/clips.parquet`; `sg-ml report-data` prints clips, hours, falls, fall duration and fps per dataset. *Needs:* M1-03, M1-04.
+- [x] **M1-07 Ingest and data report** (S): `sg-ml ingest` writes `data/index/clips.jsonl`; `sg-ml report-data` prints clips, hours, falls, fall duration and fps per dataset. *Needs:* M1-03, M1-04.
   *Done when:* the report is reviewed and saved to `docs/data-report.md`.
-- [ ] **M1-08 Pose model pinning** (S): script downloads `pose_landmarker_full.task` from a pinned URL and checks its sha256; the same file is copied to `apps/web/public/models/` at web build time.
+- [ ] ⏳ **M1-08 Pose model pinning** (S): script downloads `pose_landmarker_full.task` from a pinned URL and checks its sha256; the same file is copied to `apps/web/public/models/` at web build time.
   *Done when:* the Python and web builds both use a file with the same hash.
-- [ ] **M1-09 Pose extraction** (L): `sg-ml extract-poses` runs PoseLandmarker in VIDEO mode with real video timestamps → `data/poses/<clip_id>.npz` (`t_ms, landmarks[T,33,3], visibility[T,33], presence[T]`). Cache key = (video sha, pose-model sha); multiprocessing; resumable; failures logged. *Needs:* M1-07, M1-08.
+- [ ] ⏳ **M1-09 Pose extraction** (L): `sg-ml extract-poses` runs PoseLandmarker in VIDEO mode with real video timestamps → `data/poses/<clip_id>.npz` (`t_ms, landmarks[T,33,3], visibility[T,33], presence[T]`). Cache key = (video sha, pose-model sha); multiprocessing; resumable; failures logged. *Needs:* M1-07, M1-08.
   *Done when:* poses exist for all CAUCAFall + LE2i clips and a re-run skips them all.
-- [ ] **M1-10 Extraction QA** (S): per-clip detection rate and mean visibility; flag clips under a threshold; `sg-ml render-skeleton <clip>` writes an overlay video for spot checks.
+- [ ] ⏳ **M1-10 Extraction QA** (S): per-clip detection rate and mean visibility; flag clips under a threshold; `sg-ml render-skeleton <clip>` writes an overlay video for spot checks.
   *Done when:* flagged clips are reviewed and either fixed or excluded in config.
-- [ ] **M1-11 Splits** (M): grouped by subject (CAUCAFall) and by scene (LE2i), seeded; written to `configs/splits/<dataset>.yaml` and committed; split summary added to the data report. *Needs:* M1-07.
+- [x] **M1-11 Splits** (M): grouped by subject (CAUCAFall); stratified by clip for LE2i, which has no subject ids (see data-notes.md); seeded; written to `configs/splits/<dataset>.yaml` and committed; split summary added to the data report. *Needs:* M1-07.
   *Done when:* a leakage test shows no group in two splits, and each split has falls.
-- [ ] **M1-12 Synthetic fixture dataset** (M): generator for a few stick-figure clips (walk, sit, fall) as pose npz + index, for fast CI. *Needs:* M1-02.
+- [x] **M1-12 Synthetic fixture dataset** (M): generator for a few stick-figure clips (walk, sit, fall) as pose npz + index, for fast CI. *Needs:* M1-02.
   *Done when:* the fixture loads through the same code as real data.
 
 ## M2: Core and baseline model
