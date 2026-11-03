@@ -1,0 +1,150 @@
+"""Alert policy: turns a stream of fall probabilities into alert states and events.
+
+The same implementation runs in evaluation (offline, over recorded clips) and in the API
+(online, per session), so reported metrics describe exactly what the product does.
+
+Per update ``(t_s, p)``:
+
+1. ``smoothed`` = exponential moving average of ``p`` (``ema_alpha``).
+2. An event **starts** when at least ``k`` of the last ``n`` smoothed scores are at or above
+   ``enter_threshold`` and the cooldown since the previous start has passed.
+3. An active event **ends** when ``smoothed`` drops below ``exit_threshold`` (hysteresis).
+4. State is ``fall`` during an event, ``watch`` when ``smoothed >= exit_threshold``
+   without an event, otherwise ``normal``.
+
+A gap longer than ``reset_gap_s`` between updates (stream interrupted) resets the
+smoothing and history, and ends an active event. Updates with a timestamp not after the
+previous one are ignored.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+State = Literal["normal", "watch", "fall"]
+
+
+class PolicyConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ema_alpha: float = Field(default=0.5, gt=0, le=1)
+    enter_threshold: float = Field(default=0.6, ge=0, le=1)
+    exit_threshold: float = Field(default=0.4, ge=0, le=1)
+    k: int = Field(default=2, ge=1)
+    n: int = Field(default=3, ge=1)
+    cooldown_s: float = Field(default=30.0, ge=0)
+    reset_gap_s: float = Field(default=2.0, gt=0)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> PolicyConfig:
+        if self.exit_threshold > self.enter_threshold:
+            raise ValueError("exit_threshold must not exceed enter_threshold")
+        if self.k > self.n:
+            raise ValueError("k must not exceed n")
+        return self
+
+
+@dataclass(frozen=True)
+class PolicyOutput:
+    t_s: float
+    p: float
+    smoothed: float
+    state: State
+    event_started: bool = False
+    event_ended: bool = False
+
+
+@dataclass(frozen=True)
+class AlertEvent:
+    start_s: float
+    end_s: float  # equals the last update time if the stream ended during the event
+    peak: float
+
+
+class AlertPolicy:
+    def __init__(self, config: PolicyConfig) -> None:
+        self.config = config
+        self.reset()
+
+    def reset(self) -> None:
+        self._ema: float | None = None
+        self._last_t: float | None = None
+        self._recent: deque[bool] = deque(maxlen=self.config.n)
+        self._in_event = False
+        self._event_start = 0.0
+        self._event_peak = 0.0
+        self._last_start: float | None = None
+        self._last_out: PolicyOutput | None = None
+        self.events: list[AlertEvent] = []
+
+    @property
+    def in_event(self) -> bool:
+        return self._in_event
+
+    def _close_event(self, t_s: float) -> None:
+        self.events.append(AlertEvent(self._event_start, t_s, self._event_peak))
+        self._in_event = False
+
+    def update(self, t_s: float, p: float) -> PolicyOutput:
+        cfg = self.config
+        if self._last_t is not None and t_s <= self._last_t and self._last_out is not None:
+            return self._last_out
+        if not math.isfinite(p):
+            p = 0.0
+        p = min(1.0, max(0.0, p))
+
+        ended = False
+        if self._last_t is not None and t_s - self._last_t > cfg.reset_gap_s:
+            if self._in_event:
+                self._close_event(self._last_t)
+                ended = True
+            self._ema = None
+            self._recent.clear()
+
+        self._ema = p if self._ema is None else cfg.ema_alpha * p + (1 - cfg.ema_alpha) * self._ema
+        s = self._ema
+        self._recent.append(s >= cfg.enter_threshold)
+        self._last_t = t_s
+
+        started = False
+        if self._in_event:
+            self._event_peak = max(self._event_peak, s)
+            if s < cfg.exit_threshold:
+                self._close_event(t_s)
+                ended = True
+        else:
+            cooled = self._last_start is None or t_s - self._last_start >= cfg.cooldown_s
+            if sum(self._recent) >= cfg.k and cooled:
+                self._in_event = True
+                self._event_start = t_s
+                self._event_peak = s
+                self._last_start = t_s
+                started = True
+
+        if self._in_event:
+            state: State = "fall"
+        elif s >= cfg.exit_threshold:
+            state = "watch"
+        else:
+            state = "normal"
+        self._last_out = PolicyOutput(t_s, p, s, state, started, ended)
+        return self._last_out
+
+    def finish(self) -> list[AlertEvent]:
+        """Close an event still open at the end of a recording and return all events."""
+        if self._in_event and self._last_t is not None:
+            self._close_event(self._last_t)
+        return self.events
+
+
+def run_policy(config: PolicyConfig, times_s: list[float], scores: list[float]) -> list[AlertEvent]:
+    """Apply the policy to a whole score sequence and return its events."""
+    policy = AlertPolicy(config)
+    for t, p in zip(times_s, scores, strict=True):
+        policy.update(t, p)
+    return policy.finish()

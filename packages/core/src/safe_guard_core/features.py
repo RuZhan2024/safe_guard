@@ -1,0 +1,184 @@
+"""Window preprocessing and features, shared by training and the live product.
+
+A window is the ``window_s`` seconds of pose data **ending at** a time ``end_ms``. Only
+frames at or before ``end_ms`` are used, so a window can be computed the moment its last
+frame arrives: offline scoring of a recorded clip and frame-by-frame streaming give
+identical features (see :mod:`safe_guard_core.runtime`).
+
+Steps:
+
+1. **Resample** the detected frames onto a fixed grid of ``rate_hz`` ending at ``end_ms``.
+   Gaps up to ``max_gap_s`` between detections are linearly interpolated; after the last
+   detection the pose is held for up to ``hold_s``. Other grid points are marked invalid.
+2. **Normalise** the window: subtract the median hip centre and divide by the median torso
+   length over the valid frames. This removes position and camera distance but keeps the
+   motion *within* the window (a fall still shows as a large drop of the hips).
+3. **Featurise** each frame: positions and velocities of a 13-joint body subset, joint
+   visibility, torso orientation, and a valid-frame flag.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+import numpy as np
+import numpy.typing as npt
+from pydantic import BaseModel, ConfigDict, Field
+
+from safe_guard_core.poses import NUM_LANDMARKS, PoseSequence
+from safe_guard_core.skeleton import L
+
+FloatArray = npt.NDArray[np.float32]
+BoolArray = npt.NDArray[np.bool_]
+
+#: Body subset used by the model (MediaPipe landmark indices).
+BODY13: tuple[int, ...] = (
+    L.NOSE,
+    L.LEFT_SHOULDER, L.RIGHT_SHOULDER, L.LEFT_ELBOW, L.RIGHT_ELBOW, L.LEFT_WRIST, L.RIGHT_WRIST,
+    L.LEFT_HIP, L.RIGHT_HIP, L.LEFT_KNEE, L.RIGHT_KNEE, L.LEFT_ANKLE, L.RIGHT_ANKLE,
+)  # fmt: skip
+
+MIN_SCALE = 1e-3
+
+
+class FeatureSpec(BaseModel):
+    """Everything that defines the model input. Stored in every model bundle."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    version: Literal["v1"] = "v1"
+    rate_hz: float = Field(default=25.0, gt=0)
+    window_s: float = Field(default=2.0, gt=0)
+    stride_s: float = Field(default=0.25, gt=0)
+    max_gap_s: float = Field(default=0.5, ge=0)
+    hold_s: float = Field(default=0.2, ge=0)
+    joints: tuple[int, ...] = BODY13
+
+    @property
+    def n_frames(self) -> int:
+        """Grid points per window."""
+        return round(self.window_s * self.rate_hz)
+
+    @property
+    def n_features(self) -> int:
+        j = len(self.joints)
+        return 2 * j + 2 * j + j + 2 + 1  # pos, vel, visibility, torso sin/cos, valid
+
+    def feature_names(self) -> list[str]:
+        names: list[str] = []
+        for kind in ("x", "y"):
+            names += [f"pos_{kind}_{j}" for j in self.joints]
+        for kind in ("x", "y"):
+            names += [f"vel_{kind}_{j}" for j in self.joints]
+        names += [f"vis_{j}" for j in self.joints]
+        return [*names, "torso_sin", "torso_cos", "valid"]
+
+
+@dataclass(frozen=True)
+class Window:
+    """A resampled window. ``xy`` is in aspect-corrected image units (x * width / height, y)."""
+
+    t_ms: npt.NDArray[np.float64]  # [T] grid times
+    xy: FloatArray  # [T, 33, 2]
+    vis: FloatArray  # [T, 33]
+    valid: BoolArray  # [T]
+
+
+def resample_window(seq: PoseSequence, end_ms: float, spec: FeatureSpec, aspect: float) -> Window:
+    """Resample the frames at or before ``end_ms`` onto the window grid (causal)."""
+    n = spec.n_frames
+    step_ms = 1000.0 / spec.rate_hz
+    grid = end_ms - step_ms * np.arange(n - 1, -1, -1, dtype=np.float64)
+    xy = np.zeros((n, NUM_LANDMARKS, 2), dtype=np.float32)
+    vis = np.zeros((n, NUM_LANDMARKS), dtype=np.float32)
+    valid = np.zeros((n,), dtype=np.bool_)
+
+    upto = int(np.searchsorted(seq.t_ms, end_ms, side="right"))
+    det = np.flatnonzero(seq.presence[:upto] > 0)
+    if det.size == 0:
+        return Window(grid, xy, vis, valid)
+    t_det = seq.t_ms[det].astype(np.float64)
+    pts = seq.landmarks[det, :, :2].astype(np.float64)
+    pts[:, :, 0] *= aspect
+    v_det = seq.visibility[det].astype(np.float64)
+
+    # Validity of each grid point from the detections around it.
+    nxt = np.searchsorted(t_det, grid, side="left")  # first detection >= t
+    prv = nxt - 1  # last detection < t (or == t handled via nxt)
+    exact = (nxt < t_det.size) & (t_det[np.minimum(nxt, t_det.size - 1)] == grid)
+    has_prev = prv >= 0
+    has_next = nxt < t_det.size
+    prev_t = np.where(has_prev, t_det[np.maximum(prv, 0)], -np.inf)
+    next_t = np.where(has_next, t_det[np.minimum(nxt, t_det.size - 1)], np.inf)
+    gap_ok = has_prev & has_next & ((next_t - prev_t) <= spec.max_gap_s * 1000.0)
+    hold_ok = has_prev & ~has_next & ((grid - prev_t) <= spec.hold_s * 1000.0)
+    valid = exact | gap_ok | hold_ok
+    if not valid.any():
+        return Window(grid, xy, vis, valid)
+
+    # np.interp clamps beyond the last detection, which implements the hold.
+    g = grid[valid]
+    for j in range(NUM_LANDMARKS):
+        xy[valid, j, 0] = np.interp(g, t_det, pts[:, j, 0])
+        xy[valid, j, 1] = np.interp(g, t_det, pts[:, j, 1])
+        vis[valid, j] = np.interp(g, t_det, v_det[:, j])
+    return Window(grid, xy, vis, valid)
+
+
+def _mid(xy: FloatArray, a: int, b: int) -> FloatArray:
+    return (xy[:, a] + xy[:, b]) * np.float32(0.5)
+
+
+def featurize(win: Window, spec: FeatureSpec) -> FloatArray:
+    """Model input ``[T, n_features]`` for one window (zeros where the frame is invalid)."""
+    n = win.xy.shape[0]
+    out = np.zeros((n, spec.n_features), dtype=np.float32)
+    if not win.valid.any():
+        return out
+    hip = _mid(win.xy, L.LEFT_HIP, L.RIGHT_HIP)
+    shoulder = _mid(win.xy, L.LEFT_SHOULDER, L.RIGHT_SHOULDER)
+    v = win.valid
+    center = np.median(hip[v], axis=0)
+    torso = np.linalg.norm(shoulder - hip, axis=1)
+    scale = float(max(np.median(torso[v]), MIN_SCALE))
+
+    joints = list(spec.joints)
+    pos = (win.xy[:, joints] - center) / np.float32(scale)  # [T, J, 2]
+    vel = np.zeros_like(pos)
+    both = v[1:] & v[:-1]
+    vel[1:][both] = (pos[1:][both] - pos[:-1][both]) * np.float32(spec.rate_hz)
+    up = shoulder - hip
+    norm = np.maximum(np.linalg.norm(up, axis=1, keepdims=True), MIN_SCALE)
+    unit = up / norm  # image y points down: an upright person has unit ~ (0, -1)
+
+    j = len(joints)
+    cols = [pos[:, :, 0], pos[:, :, 1], vel[:, :, 0], vel[:, :, 1], win.vis[:, joints]]
+    feats = np.concatenate(
+        [*cols, unit[:, 0:1], -unit[:, 1:2], v[:, None].astype(np.float32)], axis=1
+    )
+    if feats.shape[1] != 5 * j + 3:  # pragma: no cover - guards FeatureSpec.n_features
+        raise AssertionError("feature layout does not match FeatureSpec.n_features")
+    out[v] = feats[v]
+    return out
+
+
+def window_features(
+    seq: PoseSequence, end_ms: float, spec: FeatureSpec, aspect: float
+) -> FloatArray:
+    """Resample and featurise the window ending at ``end_ms``."""
+    return featurize(resample_window(seq, end_ms, spec, aspect), spec)
+
+
+def window_ends(seq: PoseSequence, spec: FeatureSpec) -> npt.NDArray[np.float64]:
+    """Window end times for scoring a whole sequence: first window ends ``window_s`` after
+    the first frame, then every ``stride_s``, up to the last frame."""
+    if len(seq) == 0:
+        return np.zeros((0,), dtype=np.float64)
+    t0 = float(seq.t_ms[0])
+    first = t0 + spec.window_s * 1000.0
+    last = float(seq.t_ms[-1])
+    if last < first:
+        return np.zeros((0,), dtype=np.float64)
+    n = int(np.floor((last - first) / (spec.stride_s * 1000.0) + 1e-9)) + 1
+    return first + spec.stride_s * 1000.0 * np.arange(n, dtype=np.float64)
