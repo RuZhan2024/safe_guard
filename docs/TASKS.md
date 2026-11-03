@@ -96,6 +96,8 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M3: Model bundle and runtime
 
+> **Status (2026-11-03):** written: bundle schema and loader (`safe_guard_core.bundle`), ONNX runner (`safe_guard_core.onnx_model`), export with a PyTorch/ONNX parity check, golden check, runtime re-evaluation of every test set (frame by frame through `StreamScorer` + ONNX + `AlertPolicy`), gates, model card and promotion (`sg-ml export / validate-bundle / promote / make-test-bundle`). Tested in the build environment except the PyTorch export itself (`packages/ml/tests/test_export.py` runs on Windows).
+
 - [ ] **M3-01 Bundle schema** (S): pydantic `bundle.yaml`: version, created, input spec (rate, window, stride, joints, feature spec id), pose-model sha, temperature, policy presets, metrics, provenance.
 - [ ] **M3-02 ONNX export** (S): pinned opset, dynamic batch. *Needs:* M2-17, M3-01.
   *Done when:* the torch vs ONNX parity test passes (max |Δp| < 1e-5).

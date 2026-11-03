@@ -15,6 +15,7 @@ import typer
 
 import safe_guard_core
 import safe_guard_ml
+from safe_guard_core.bundle import PoseModelRef
 
 app = typer.Typer(help="Safe Guard ML pipeline.", no_args_is_help=True, add_completion=False)
 
@@ -364,6 +365,132 @@ def make_fixture(
         out_dir / "poses", out_dir / "index" / "clips.jsonl", n_per_class=per_class, seed=seed
     )
     typer.echo(f"wrote {len(idx)} synthetic clips to {out_dir}")
+
+
+# --------------------------------------------------------------------------- bundles (M3)
+
+
+def _pose_ref(configs_dir: Path) -> PoseModelRef:
+    from safe_guard_ml.pose import PoseConfig
+
+    m = PoseConfig.load(configs_dir / "pose.yaml").model
+    if not m.sha256:
+        raise typer.BadParameter("configs/pose.yaml has no sha256; run `sg-ml fetch-pose-model`")
+    return PoseModelRef(name=m.name, version=m.version, sha256=m.sha256, url=m.url)
+
+
+def _build(
+    run: Path, out: Path, index_file: Path, poses_dir: Path, configs_dir: Path, name: str
+) -> None:
+    from safe_guard_ml.export import export_run
+    from safe_guard_ml.release import build_bundle
+
+    bundle = build_bundle(
+        run,
+        out,
+        index_file=index_file,
+        poses_dir=poses_dir,
+        pose_model=_pose_ref(configs_dir),
+        exporter=export_run,
+        name=name,
+        log=typer.echo,
+    )
+    typer.echo(f"bundle written: {bundle.path}")
+
+
+@app.command("export")
+def export_cmd(
+    run: Annotated[Path, typer.Argument(help="Training run folder, e.g. runs/<id>.")],
+    out: Annotated[Path | None, typer.Option(help="Bundle folder [default: <run>/bundle].")] = None,
+    name: Annotated[str, typer.Option(help="Bundle name.")] = "safe-guard",
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Export a run to a model bundle: ONNX + parity check + runtime evaluation + model card."""
+    from safe_guard_ml.pose import PoseConfig
+
+    pose_id = PoseConfig.load(configs_dir / "pose.yaml").model_id
+    _build(
+        run,
+        out or run / "bundle",
+        data_dir / "index" / "clips.jsonl",
+        data_dir / "poses" / pose_id,
+        configs_dir,
+        name,
+    )
+
+
+@app.command("validate-bundle")
+def validate_bundle(
+    bundle: Annotated[Path, typer.Argument(help="Bundle folder.")],
+) -> None:
+    """Load a bundle, check its model hash and reproduce its golden outputs with ONNX Runtime."""
+    from safe_guard_core.bundle import ModelBundle
+
+    b = ModelBundle.load(bundle)
+    diff = b.check_golden()
+    m = b.manifest
+    typer.echo(f"{m.name} {m.version}: ok (golden max |dp| = {diff:.2e})")
+    for g in m.gates:
+        typer.echo(f"  gate {'PASS' if g.passed else 'FAIL'}: {g.name} ({g.detail})")
+    if m.accepted_failed_gates:
+        typer.echo(f"  promoted with failed gates: {m.accepted_failed_gates}")
+
+
+@app.command("promote")
+def promote_cmd(
+    bundle: Annotated[Path, typer.Argument(help="Built bundle, e.g. runs/<id>/bundle.")],
+    version: Annotated[str, typer.Option(help="Product model version, e.g. 3.0.0.")],
+    models_dir: Annotated[Path, typer.Option(help="Promoted bundles.")] = Path("models"),
+    accept_failed_gates: Annotated[
+        str | None, typer.Option(help="Promote although a gate failed; the reason is recorded.")
+    ] = None,
+    replace: Annotated[bool, typer.Option(help="Overwrite an existing version.")] = False,
+) -> None:
+    """Copy a bundle to models/<name>-<version>/ after checking the acceptance gates."""
+    from safe_guard_core.bundle import BundleError
+    from safe_guard_ml.release import promote
+
+    try:
+        dest = promote(
+            bundle,
+            models_dir,
+            version=version,
+            accept_failed_gates=accept_failed_gates,
+            replace=replace,
+        )
+    except BundleError as exc:
+        typer.echo(f"not promoted: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(f"promoted: {dest}")
+
+
+@app.command("make-test-bundle")
+def make_test_bundle(
+    out: Annotated[Path, typer.Option(help="Where the fixture bundle goes.")] = Path(
+        "apps/api/tests/fixtures/bundle"
+    ),
+    work_dir: Annotated[Path, typer.Option(help="Scratch folder.")] = Path("data/smoke-bundle"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Train a tiny model on synthetic data and export it as a test bundle for the API."""
+    import shutil
+
+    from safe_guard_ml.cli_config import smoke_config
+    from safe_guard_ml.fixtures import make_fixture_dataset
+    from safe_guard_ml.pipeline import run_experiment
+
+    shutil.rmtree(work_dir, ignore_errors=True)
+    index_file = work_dir / "index" / "clips.jsonl"
+    make_fixture_dataset(work_dir / "poses", index_file, n_per_class=6)
+    run_dir = run_experiment(
+        smoke_config(),
+        index_file=index_file,
+        poses_dir=work_dir / "poses",
+        runs_dir=work_dir / "runs",
+        log=lambda _msg: None,
+    )
+    _build(run_dir, out, index_file, work_dir / "poses", configs_dir, "test-fixture")
 
 
 if __name__ == "__main__":

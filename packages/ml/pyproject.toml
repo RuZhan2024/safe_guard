@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Safe Guard ML pipeline: ingest, pose extraction, splits, training, calibration, policy fitting, evaluation, export"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "safe-guard-core",
+    # ONNX Runtime: the parity check and runtime evaluation run the exported bundle
+    "safe-guard-core[onnx]",
     "numpy>=2.0",
     "pandas>=2.2",
     "pyarrow>=16",
@@ -15,6 +16,9 @@ dependencies = [
     "mediapipe>=0.10.14",
     # CPU wheels by default (ADR 0004); see [tool.uv.sources] in the workspace root.
     "torch>=2.4",
+    # ONNX export (M3-02): the exporter needs onnxscript; onnx checks the exported file
+    "onnx>=1.17",
+    "onnxscript>=0.2",
 ]
 
 [project.scripts]

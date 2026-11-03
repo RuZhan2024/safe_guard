@@ -21,6 +21,9 @@ apps/web/.vitest/
 data/
 runs/
 *.npz
+# ...except the golden inputs that belong to model bundles
+!models/**/golden.npz
+!apps/api/tests/fixtures/bundle/golden.npz
 *.pt
 *.ckpt
 
