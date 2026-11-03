@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from safe_guard_core.policy import PolicyConfig, run_policy
-from safe_guard_ml.policy_fit import ClipScores
+from safe_guard_core.policy import PolicyConfig
+from safe_guard_ml.policy_fit import ClipScores, run_track
 from safe_guard_ml.windows import WindowSet
 
 
@@ -22,10 +22,10 @@ def alert_rows(
     per_clip = windows.clip_indices()
     rows: list[dict[str, Any]] = []
     for ci, clip in enumerate(windows.clips):
-        times, probs = scores[clip.clip_id]
+        track = scores[clip.clip_id]
         idx = per_clip[clip.clip_id]
-        for ev in run_policy(policy, times.tolist(), probs.tolist()):
-            j = int(np.argmin(np.abs(times - ev.start_s)))
+        for ev in run_track(policy, track):
+            j = int(np.argmin(np.abs(track.times - ev.start_s)))
             rows.append(
                 {
                     "set": set_name,
@@ -42,17 +42,19 @@ def alert_rows(
 
 
 def save_scores(path: Path, scores: ClipScores) -> None:
-    """Save window end times and calibrated probabilities per clip (``<clip>|t``, ``<clip>|p``)."""
+    """Save window end times, calibrated probabilities and the left-view flag per clip
+    (``<clip>|t``, ``<clip>|p``, ``<clip>|left``)."""
     arrays: dict[str, np.ndarray] = {}
-    for clip_id, (t, p) in scores.items():
+    for clip_id, track in scores.items():
         key = clip_id.replace("/", "~")
-        arrays[f"{key}|t"] = t
-        arrays[f"{key}|p"] = p
+        arrays[f"{key}|t"] = track.times
+        arrays[f"{key}|p"] = track.probs
+        arrays[f"{key}|left"] = track.left_view
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(path, **arrays)
 
 
-def render_false_alerts(rows: list[Mapping[str, Any]]) -> str:
+def render_false_alerts(rows: Sequence[Mapping[str, Any]]) -> str:
     adl = [r for r in rows if not r["has_fall"]]
     lines = ["", "## False alerts in ADL clips (balanced preset)", ""]
     if not adl:

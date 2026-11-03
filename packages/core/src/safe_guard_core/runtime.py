@@ -4,7 +4,8 @@
 ``stride_s``. :func:`score_sequence` scores a recorded :class:`PoseSequence` in one go
 (the evaluation path). Both call the same window code and produce identical results.
 The model is any callable ``features[T, F] -> probability``. Windows without enough valid
-pose frames are not passed to the model and score 0.
+pose frames are not passed to the model and score 0. Each score also says whether the
+person has walked out of the picture (for the alert policy's confirmation step).
 """
 
 from __future__ import annotations
@@ -15,7 +16,13 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from safe_guard_core.features import FeatureSpec, scorable, window_ends, window_features
+from safe_guard_core.features import (
+    FeatureSpec,
+    left_view,
+    scorable,
+    window_ends,
+    window_features,
+)
 from safe_guard_core.poses import NUM_LANDMARKS, PoseSequence
 
 Predictor = Callable[[npt.NDArray[np.float32]], float]
@@ -25,6 +32,7 @@ Predictor = Callable[[npt.NDArray[np.float32]], float]
 class Score:
     end_ms: float
     p: float
+    left_view: bool = False
 
 
 def _score(predict: Predictor, feats: npt.NDArray[np.float32], spec: FeatureSpec) -> float:
@@ -36,7 +44,11 @@ def score_sequence(
 ) -> list[Score]:
     """Score every window of a recorded sequence (window ends from :func:`window_ends`)."""
     return [
-        Score(float(end), _score(predict, window_features(seq, float(end), spec, aspect), spec))
+        Score(
+            float(end),
+            _score(predict, window_features(seq, float(end), spec, aspect), spec),
+            left_view(seq, float(end), spec),
+        )
         for end in window_ends(seq, spec)
     ]
 
@@ -83,7 +95,7 @@ class StreamScorer:
             seq = self._buffer()
             feats = window_features(seq, self._next_end, self.spec, self.aspect)
             p = _score(self.predict, feats, self.spec)
-            scores.append(Score(self._next_end, p))
+            scores.append(Score(self._next_end, p, left_view(seq, self._next_end, self.spec)))
             self._next_end += self.spec.stride_s * 1000.0
         self._trim()
         return scores

@@ -6,7 +6,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from safe_guard_core.policy import PolicyConfig, run_policy
+from safe_guard_core.policy import PolicyConfig
 from safe_guard_ml.index import Clip
 from safe_guard_ml.metrics import (
     ClipResult,
@@ -16,7 +16,7 @@ from safe_guard_ml.metrics import (
     summarize,
     wilson_interval,
 )
-from safe_guard_ml.policy_fit import ClipScores
+from safe_guard_ml.policy_fit import ClipScores, run_track
 
 
 @dataclass(frozen=True)
@@ -37,10 +37,7 @@ def evaluate_set(
 ) -> SetResult:
     results = []
     for clip in clips:
-        times, probs = scores[clip.clip_id]
-        results.append(
-            evaluate_clip(clip, run_policy(policy, times.tolist(), probs.tolist()), match)
-        )
+        results.append(evaluate_clip(clip, run_track(policy, scores[clip.clip_id]), match))
     return SetResult(name, window_ap, summarize(results), results)
 
 

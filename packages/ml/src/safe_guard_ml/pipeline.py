@@ -28,7 +28,7 @@ from safe_guard_ml.experiment import (
 )
 from safe_guard_ml.index import Clip, ClipIndex
 from safe_guard_ml.metrics import MatchConfig
-from safe_guard_ml.policy_fit import PRESETS, ClipScores, fit_policy
+from safe_guard_ml.policy_fit import PRESETS, ClipScores, ClipTrack, fit_policy
 from safe_guard_ml.windows import WindowSet
 
 Log = Callable[[str], None]
@@ -41,10 +41,10 @@ def _select(index: ClipIndex, datasets: Sequence[str], split: str) -> list[Clip]
 def clip_scores(windows: WindowSet, probs: npt.NDArray[np.float64]) -> ClipScores:
     """Per-clip scores; windows the product would not score are set to 0, as in the API."""
     probs = np.where(windows.scorable, probs, 0.0)
-    out: dict[str, tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = {}
+    out: dict[str, ClipTrack] = {}
     for clip_id, idx in windows.clip_indices().items():
         times = np.array([windows.samples[i].end_ms / 1000.0 for i in idx], dtype=np.float64)
-        out[clip_id] = (times, probs[idx])
+        out[clip_id] = ClipTrack(times, probs[idx], windows.left_view[idx])
     return out
 
 

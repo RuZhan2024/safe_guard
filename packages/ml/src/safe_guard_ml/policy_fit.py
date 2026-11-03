@@ -17,17 +17,32 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import product
+from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
-from safe_guard_core.policy import PolicyConfig, run_policy
+from safe_guard_core.policy import AlertEvent, PolicyConfig, run_policy
 from safe_guard_ml.experiment import PolicySearch
 from safe_guard_ml.index import Clip
 from safe_guard_ml.metrics import EventMetrics, MatchConfig, evaluate_clip, summarize
 
-ClipScores = Mapping[str, tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]
-"""clip id -> (window end times in seconds, calibrated probabilities)"""
+
+class ClipTrack(NamedTuple):
+    """One clip's scored windows."""
+
+    times: npt.NDArray[np.float64]  # window end times (s)
+    probs: npt.NDArray[np.float64]  # calibrated probabilities
+    left_view: npt.NDArray[np.bool_]  # person walked out of the picture
+
+
+ClipScores = Mapping[str, ClipTrack]
+"""clip id -> scored windows"""
+
+
+def run_track(config: PolicyConfig, track: ClipTrack) -> list[AlertEvent]:
+    return run_policy(config, track.times.tolist(), track.probs.tolist(), track.left_view.tolist())
+
 
 PRESETS = ("balanced", "sensitive", "conservative")
 
@@ -54,6 +69,7 @@ def policy_grid(search: PolicySearch) -> list[PolicyConfig]:
                 k=k,
                 n=n,
                 cooldown_s=search.cooldown_s,
+                confirm_s=search.confirm_s,
             )
         )
     return out
@@ -64,8 +80,7 @@ def evaluate_policy(
 ) -> EventMetrics:
     results = []
     for clip in clips:
-        times, probs = scores[clip.clip_id]
-        events = run_policy(config, times.tolist(), probs.tolist())
+        events = run_track(config, scores[clip.clip_id])
         results.append(evaluate_clip(clip, events, match))
     return summarize(results)
 

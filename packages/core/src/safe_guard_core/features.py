@@ -24,6 +24,9 @@ Steps:
 
 A window with fewer than ``min_valid_fraction`` valid frames is not scorable: it never
 produces an alert (score 0) and is not used for training (see :func:`scorable`).
+
+:func:`left_view` tells the alert policy whether the person has just walked out of the
+picture, so that a possible fall can be confirmed before an alert is raised.
 """
 
 from __future__ import annotations
@@ -53,6 +56,14 @@ CORE_JOINTS: tuple[int, ...] = (
     L.LEFT_SHOULDER, L.RIGHT_SHOULDER, L.LEFT_HIP, L.RIGHT_HIP,
     L.LEFT_KNEE, L.RIGHT_KNEE, L.LEFT_ANKLE, L.RIGHT_ANKLE,
 )  # fmt: skip
+
+#: Joints whose position decides whether a person was last seen at the image border.
+TORSO_JOINTS: tuple[int, ...] = (L.LEFT_SHOULDER, L.RIGHT_SHOULDER, L.LEFT_HIP, L.RIGHT_HIP)
+
+#: No detection for this long counts as the person being gone.
+EXIT_ABSENT_S = 0.5
+#: A torso joint this close to the image border (or beyond it) counts as leaving the view.
+EXIT_EDGE_MARGIN = 0.05
 
 MIN_SCALE = 1e-3
 
@@ -207,6 +218,30 @@ def window_features(
 ) -> FloatArray:
     """Resample and featurise the window ending at ``end_ms``."""
     return featurize(resample_window(seq, end_ms, spec, aspect), spec)
+
+
+def left_view(seq: PoseSequence, end_ms: float, spec: FeatureSpec) -> bool:
+    """Whether the person has walked out of the picture by ``end_ms``.
+
+    True when nobody has been detected for :data:`EXIT_ABSENT_S` and the last detection
+    within the past ``window_s`` had a torso joint at or beyond the image border. A person
+    who is lost in the middle of the image (for example lying on the floor, where pose
+    detection often fails) has not left the view. Uses only frames at or before ``end_ms``.
+    """
+    if len(seq) == 0:
+        return False
+    upto = int(np.searchsorted(seq.t_ms, end_ms, side="right"))
+    recent = seq.t_ms[:upto] > end_ms - spec.window_s * 1000.0
+    det = np.flatnonzero((seq.presence[:upto] > 0) & recent)
+    if det.size == 0:
+        return False
+    last = int(det[-1])
+    if end_ms - float(seq.t_ms[last]) < EXIT_ABSENT_S * 1000.0:
+        return False
+    xy = seq.landmarks[last, list(TORSO_JOINTS), :2]
+    m = EXIT_EDGE_MARGIN
+    with np.errstate(invalid="ignore"):
+        return bool(np.any(~np.isfinite(xy) | (xy < m) | (xy > 1.0 - m)))
 
 
 def window_ends(seq: PoseSequence, spec: FeatureSpec) -> npt.NDArray[np.float64]:

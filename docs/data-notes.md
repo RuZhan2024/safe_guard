@@ -33,12 +33,14 @@ MUVIM (297 fall and 99 non-fall recordings) is on disk but not ingested; see ADR
 
 8. **The replay false alarms came from people walking out of shot under the camera, not from the activities themselves.** First baseline runs (2026-11-03, `runs/20261103-2131*`) raised false alerts in 7–9 of the 12 replay ADL clips and missed 3–6 of 12 replay falls. Alert diagnostics and frame checks showed:
    - every inspected false alert fired as the person left the frame under the high-mounted camera: a large body cut off by the bottom edge, lying sideways along it and dropping fast, then disappearing;
-   - the missed falls (`*_1` clips) happen within the first ~4 s while the person enters from under the camera, so the descent is never seen with a whole body;
+   - the missed falls (`*_1` clips) happen about 4 s in, right after the person has walked in from under the camera. Frame checks (corrected 2026-11-03, `runs/20261103-215*`) show the fall itself *is* fully in view, on the far mat. But from this steep overhead camera, falling forward or backward away from the camera moves the body *up* the image and stretches it, while the training cameras (CAUCAFall, LE2i) show falls as the hips dropping *down* the image. This is a viewpoint gap in the training data, not a pose or gating problem;
    - one run alerted on windows with no pose at all (score 0.47 with a low threshold).
 
    Kept (FeatureSpec v2, training and product alike): a window with fewer than 50% valid frames is not scored (score 0, never an alert) and not trained on.
 
    Tried and rejected on validation: also requiring 6 of 8 core joints *visible (≥ 0.5) inside* the image. MediaPipe reports low visibility for people lying down, so the rule discarded the lying part of real falls: 40% of CAUCAFall training windows became unusable, CAUCAFall validation AP fell from 0.86 to 0.69, and CAUCAFall test falls caught fell from 9/10 to 7/10. The check is now off by default; `mixed_tcn_inframe` tests the in-frame part without the visibility requirement. Replay results are not used to choose between these variants (they stay a test set).
+
+   Added (alert policy, 2026-11-03): **confirmation before alerting**. When the start condition is met, the alert waits `confirm_s` = 1.5 s and is dropped if the person walks out of the picture meanwhile (no detection for 0.5 s, last seen with a shoulder or hip within 5% of the image border). After a real fall the person is still in view; someone walking out under the camera is not. A person lost in the middle of the image (as MediaPipe often loses people lying on the floor) does not cancel the alert. The cost is 1.5 s more delay. The rule and its values were chosen from the failure analysis above and fixed before measuring them; replay was not used to tune them. Re-scoring the saved `runs/20261103-215*` scores with it (presets not re-fitted): public validation and test results unchanged except one mix25 validation fall that moved past the 4 s match window; replay ADL false alerts went from 4–6 of 12 clips to 0 for caucafall, mix25 and mixed; replay falls unchanged (7/12). The five remaining misses are the `*_1` falls above.
 
 ## Splits
 

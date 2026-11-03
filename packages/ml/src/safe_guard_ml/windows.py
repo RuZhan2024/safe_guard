@@ -14,7 +14,13 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 
-from safe_guard_core.features import FeatureSpec, scorable, window_ends, window_features
+from safe_guard_core.features import (
+    FeatureSpec,
+    left_view,
+    scorable,
+    window_ends,
+    window_features,
+)
 from safe_guard_core.poses import PoseSequence
 from safe_guard_ml.augment import augment_segment
 from safe_guard_ml.experiment import AugmentConfig, LabelRule
@@ -90,6 +96,10 @@ class WindowSet:
         self._cache: npt.NDArray[np.float32] | None = None
         feats = self.all_features()
         self.scorable = np.array([scorable(f, spec) for f in feats], dtype=np.bool_)
+        self.left_view = np.array(
+            [left_view(self.sequences[s.clip], s.end_ms, spec) for s in self.samples],
+            dtype=np.bool_,
+        )
         self.samples = [
             s if ok else replace(s, weight=0.0)
             for s, ok in zip(self.samples, self.scorable.tolist(), strict=True)

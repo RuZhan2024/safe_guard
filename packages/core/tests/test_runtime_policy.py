@@ -44,6 +44,7 @@ def test_streaming_matches_offline_scoring(seed: int) -> None:
     for a, b in zip(online, offline, strict=True):
         assert a.end_ms == b.end_ms
         assert a.p == b.p  # bit-identical
+        assert a.left_view == b.left_view
     assert len(scorer._t) < 60  # the buffer is trimmed
 
 
@@ -119,3 +120,71 @@ def test_unscorable_windows_score_zero_without_calling_the_model() -> None:
     assert scores
     assert all(s.p == 0.0 for s in scores)
     assert not calls
+
+
+def _walk_out(edge: bool) -> PoseSequence:
+    """A person seen for 3 s, then gone; last seen at the image border if ``edge``."""
+    t = np.arange(0, 6000, 40, dtype=np.int64)
+    pres = (t < 3000).astype(np.float32)
+    lms = np.full((t.size, NUM_LANDMARKS, 3), 0.5, dtype=np.float32)
+    if edge:
+        lms[:, :, 1] = np.clip(0.5 + t / 5000.0, 0, 1.1)[:, None]  # reaches the border at 3 s
+    lms[pres == 0] = np.nan
+    vis = np.ones((t.size, NUM_LANDMARKS), dtype=np.float32)
+    return PoseSequence(t, lms, vis, pres)
+
+
+@pytest.mark.parametrize("edge", [True, False])
+def test_left_view_only_when_last_seen_at_the_border(edge: bool) -> None:
+    seq = _walk_out(edge)
+    scores = score_sequence(seq, lambda x: 0.5, SPEC, aspect=1.0)
+    gone = {round(s.end_ms) for s in scores if s.left_view}
+    if not edge:
+        assert not gone  # lost in the middle of the picture (e.g. lying on the floor)
+        return
+    assert min(gone) >= 3000 - 40 + 500  # absent for at least EXIT_ABSENT_S
+    assert max(gone) <= 3000 + SPEC.window_s * 1000  # only while the exit is recent
+    scorer = StreamScorer(lambda x: 0.5, SPEC, aspect=1.0)
+    online = []
+    for i in range(len(seq)):
+        present = seq.presence[i] > 0
+        online += scorer.push(
+            int(seq.t_ms[i]),
+            seq.landmarks[i] if present else None,
+            seq.visibility[i] if present else None,
+        )
+    assert [s.left_view for s in online] == [s.left_view for s in scores]
+
+
+CONFIRM = CFG.model_copy(update={"confirm_s": 1.0})
+
+
+def test_confirmation_delays_the_alert() -> None:
+    times = [0.25 * i for i in range(40)]
+    scores = [0.9 if 2.0 <= t < 3.0 else 0.0 for t in times]
+    (event,) = run_policy(CONFIRM, times, scores)
+    (plain,) = run_policy(CFG, times, scores)
+    assert event.start_s == pytest.approx(plain.start_s + 1.0)
+
+
+def test_confirmation_drops_the_alert_when_the_person_walks_out() -> None:
+    times = [0.25 * i for i in range(40)]
+    scores = [0.9 if 2.0 <= t < 3.0 else 0.0 for t in times]
+    left = [t >= 3.0 for t in times]
+    assert run_policy(CONFIRM, times, scores, left) == []
+    # scores stay high after the person has gone (the model sees the last held frames)
+    late = [0.9 if 2.0 <= t < 4.5 else 0.0 for t in times]
+    assert run_policy(CONFIRM, times, late, left) == []
+    short = times[:16]  # recording ends while the person is out of view
+    assert run_policy(CONFIRM, short, late[:16], left[:16]) == []
+    pol = AlertPolicy(CONFIRM)
+    states = [pol.update(t, p, g).state for t, p, g in zip(times, scores, left, strict=True)]
+    assert "watch" in states
+    assert "fall" not in states
+
+
+def test_pending_alert_is_raised_when_the_recording_ends() -> None:
+    times = [0.25 * i for i in range(10)]
+    scores = [0.0] * 8 + [0.9, 0.9]
+    (event,) = run_policy(CONFIRM, times, scores)
+    assert event.start_s == times[-1]

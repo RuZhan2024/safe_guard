@@ -84,6 +84,11 @@ class PolicySearch(_Cfg):
     match_pre_s: float = 1.0
     match_post_s: float = 4.0
     cooldown_s: float = 30.0
+    confirm_s: float = Field(
+        default=1.5,
+        ge=0,
+        description="Delay before alerting; the alert is dropped if the person walks out of view",
+    )
     ema_alpha: list[float] = Field(default_factory=lambda: [0.3, 0.5, 0.7, 1.0])
     enter: list[float] = Field(
         default_factory=lambda: [round(0.3 + 0.05 * i, 2) for i in range(13)]

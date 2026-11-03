@@ -14,7 +14,7 @@ from safe_guard_ml.evaluation import evaluate_set, render_report
 from safe_guard_ml.experiment import PolicySearch
 from safe_guard_ml.index import Clip
 from safe_guard_ml.metrics import MatchConfig
-from safe_guard_ml.policy_fit import fit_policy, policy_grid
+from safe_guard_ml.policy_fit import ClipTrack, fit_policy, policy_grid
 
 
 def test_temperature_recovers_overconfidence() -> None:
@@ -44,14 +44,14 @@ def _clip(cid: str, fall_at: float | None) -> Clip:
     )  # fmt: skip
 
 
-def _scores(fall_at: float | None, bump: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+def _scores(fall_at: float | None, bump: float = 0.0) -> ClipTrack:
     t = np.arange(2.0, 20.0, 0.25)
     p = np.full_like(t, 0.05)
     if fall_at is not None:
         p[(t > fall_at) & (t < fall_at + 2.0)] = 0.9
     if bump:
         p[(t > 10) & (t < 10.5)] = bump  # a short spike in an ADL clip
-    return t, p
+    return ClipTrack(t, p, np.zeros_like(t, dtype=np.bool_))
 
 
 def test_fit_policy_presets() -> None:

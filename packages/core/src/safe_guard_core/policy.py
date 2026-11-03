@@ -10,7 +10,17 @@ Per update ``(t_s, p)``:
    ``enter_threshold`` and the cooldown since the previous start has passed.
 3. An active event **ends** when ``smoothed`` drops below ``exit_threshold`` (hysteresis).
 4. State is ``fall`` during an event, ``watch`` when ``smoothed >= exit_threshold``
-   without an event, otherwise ``normal``.
+   without an event (or while an event awaits confirmation), otherwise ``normal``.
+
+**Confirmation** (``confirm_s > 0``): when the start condition is met the event is first
+*pending*. It is raised ``confirm_s`` later unless an update in between reports that the
+person walked out of the picture (``left_view``, see
+:func:`safe_guard_core.features.left_view`); then it is dropped, and a new event needs
+``k`` fresh high scores. No event starts while the person is out of the picture. After a
+real fall the person is still on the floor in view; someone walking out under the camera
+is not. The event's ``start_s`` is the time it is raised. If the stream ends while an event is
+pending, :meth:`AlertPolicy.finish` raises it at the last update (nothing showed the
+person leaving).
 
 A gap longer than ``reset_gap_s`` between updates (stream interrupted) resets the
 smoothing and history, and ends an active event. Updates with a timestamp not after the
@@ -39,6 +49,7 @@ class PolicyConfig(BaseModel):
     n: int = Field(default=3, ge=1)
     cooldown_s: float = Field(default=30.0, ge=0)
     reset_gap_s: float = Field(default=2.0, gt=0)
+    confirm_s: float = Field(default=0.0, ge=0)
 
     @model_validator(mode="after")
     def _consistent(self) -> PolicyConfig:
@@ -76,6 +87,7 @@ class AlertPolicy:
         self._last_t: float | None = None
         self._recent: deque[bool] = deque(maxlen=self.config.n)
         self._in_event = False
+        self._pending: float | None = None  # trigger time of an event awaiting confirmation
         self._event_start = 0.0
         self._event_peak = 0.0
         self._last_start: float | None = None
@@ -86,11 +98,17 @@ class AlertPolicy:
     def in_event(self) -> bool:
         return self._in_event
 
+    def _open_event(self, t_s: float) -> None:
+        self._in_event = True
+        self._pending = None
+        self._event_start = t_s
+        self._last_start = t_s
+
     def _close_event(self, t_s: float) -> None:
         self.events.append(AlertEvent(self._event_start, t_s, self._event_peak))
         self._in_event = False
 
-    def update(self, t_s: float, p: float) -> PolicyOutput:
+    def update(self, t_s: float, p: float, left_view: bool = False) -> PolicyOutput:
         cfg = self.config
         if self._last_t is not None and t_s <= self._last_t and self._last_out is not None:
             return self._last_out
@@ -103,6 +121,7 @@ class AlertPolicy:
             if self._in_event:
                 self._close_event(self._last_t)
                 ended = True
+            self._pending = None  # cannot confirm across an interrupted stream
             self._ema = None
             self._recent.clear()
 
@@ -117,18 +136,27 @@ class AlertPolicy:
             if s < cfg.exit_threshold:
                 self._close_event(t_s)
                 ended = True
+        elif self._pending is not None:
+            self._event_peak = max(self._event_peak, s)
+            if left_view:
+                self._pending = None
+                self._recent.clear()  # a new event needs fresh evidence
+            elif t_s - self._pending >= cfg.confirm_s - 1e-9:
+                self._open_event(t_s)
+                started = True
         else:
             cooled = self._last_start is None or t_s - self._last_start >= cfg.cooldown_s
-            if sum(self._recent) >= cfg.k and cooled:
-                self._in_event = True
-                self._event_start = t_s
+            if sum(self._recent) >= cfg.k and cooled and not left_view:
                 self._event_peak = s
-                self._last_start = t_s
-                started = True
+                if cfg.confirm_s > 0:
+                    self._pending = t_s
+                else:
+                    self._open_event(t_s)
+                    started = True
 
         if self._in_event:
             state: State = "fall"
-        elif s >= cfg.exit_threshold:
+        elif self._pending is not None or s >= cfg.exit_threshold:
             state = "watch"
         else:
             state = "normal"
@@ -137,14 +165,22 @@ class AlertPolicy:
 
     def finish(self) -> list[AlertEvent]:
         """Close an event still open at the end of a recording and return all events."""
+        if self._pending is not None and self._last_t is not None:
+            self._open_event(self._last_t)
         if self._in_event and self._last_t is not None:
             self._close_event(self._last_t)
         return self.events
 
 
-def run_policy(config: PolicyConfig, times_s: list[float], scores: list[float]) -> list[AlertEvent]:
+def run_policy(
+    config: PolicyConfig,
+    times_s: list[float],
+    scores: list[float],
+    left_view: list[bool] | None = None,
+) -> list[AlertEvent]:
     """Apply the policy to a whole score sequence and return its events."""
     policy = AlertPolicy(config)
-    for t, p in zip(times_s, scores, strict=True):
-        policy.update(t, p)
+    left = left_view if left_view is not None else [False] * len(times_s)
+    for t, p, gone in zip(times_s, scores, left, strict=True):
+        policy.update(t, p, gone)
     return policy.finish()
