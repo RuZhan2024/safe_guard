@@ -11,7 +11,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M0: Foundation
 
-> **Status (2026-11-03):** Windows setup ran: Python 3.12 environment, lock files, ruff, pyright, pytest, ESLint, Prettier and tsc pass. Still open: web unit tests after the Vitest 5 upgrade (M0-04), first CI run on GitHub (M0-06), Git LFS round trip (M0-09).
+> **Status (2026-11-03):** Windows setup ran: Python 3.12 environment, lock files, ruff, pyright, pytest, ESLint, Prettier and tsc pass. Vitest 5 web tests pass and `npm audit` shows only the accepted minimatch advisory. Still open: first CI run on GitHub (M0-06), Git LFS round trip (M0-09).
 
 - [x] **M0-01 Python workspace** (S): root `pyproject.toml` as a `uv` workspace with members `packages/core`, `packages/ml`, `apps/api`; `.python-version` = 3.12; `uv.lock` committed.
   *Done when:* `uv sync` succeeds on Windows and Linux.
@@ -19,7 +19,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
   *Done when:* `uv run pytest` runs 3 tests green.
 - [x] **M0-03 Lint and types** (S): ruff (lint + format) and pyright configs; strict mode for `core` and `api`, basic for `ml`.
   *Done when:* `python tasks.py lint` and `python tasks.py typecheck` are clean.
-- [ ] ⏳ **M0-04 Web skeleton** (S): Vite + React 19 + TypeScript strict in `apps/web`; ESLint, Prettier, Vitest; `.nvmrc` = 22.
+- [x] **M0-04 Web skeleton** (S): Vite + React 19 + TypeScript strict in `apps/web`; ESLint, Prettier, Vitest; `.nvmrc` = 24.
   *Done when:* `npm run lint && npm run typecheck && npm test && npm run build` pass.
 - [x] **M0-05 Task runner** (S): `tasks.py` (standard library only, works in PowerShell without make) with `setup, lock, dev, lint, fmt, typecheck, test, check, build`; later milestones add `pipeline-smoke` and `e2e`.
   *Done when:* `python tasks.py setup` works from a fresh clone on Windows.
