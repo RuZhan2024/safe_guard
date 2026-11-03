@@ -62,7 +62,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M2: Core and baseline model
 
-> **Status (2026-11-03):** numpy-only core done and tested: causal resampling and window features (`safe_guard_core.features`, FeatureSpec v1), `AlertPolicy`, `StreamScorer` (frame-by-frame scores are bit-identical to offline scoring) and event metrics. Next: PyTorch training (M2-04 onwards); torch cannot be installed in the build environment, so training code is verified on the Windows machine.
+> **Status (2026-11-03):** core (features, AlertPolicy, StreamScorer, event metrics) and the training pipeline are written. Everything except the PyTorch model and training loop is tested in the build environment, including the full pipeline with a stand-in model. Tasks marked ⏳ need the Windows run (`python tasks.py smoke`, then `python tasks.py train`); M2-17 follows from the results.
 
 - [x] **M2-01 `skeleton.py`** (S): 33-landmark enum, joint subsets, left/right mirror map, normalisation (hip centre, torso scale).
   *Done when:* unit tests cover mirroring and normalisation invariance.
@@ -70,27 +70,27 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
   *Done when:* property tests with jittered timestamps and dropped frames pass.
 - [x] **M2-03 `features.py`** (M): window → model input (positions, velocities, visibility mask); a feature spec with an id stored in the bundle. *Needs:* M2-01, M2-02.
   *Done when:* shape and determinism tests pass.
-- [ ] **M2-04 Window dataset** (M): torch `Dataset` that builds windows on the fly from poses + labels using `core`; label rule = overlap with a fall ≥ threshold; configurable window/stride. *Needs:* M1-09, M1-11, M2-03.
+- [x] **M2-04 Window dataset** (M): torch `Dataset` that builds windows on the fly from poses + labels using `core`; label rule = overlap with a fall ≥ threshold; configurable window/stride. *Needs:* M1-09, M1-11, M2-03.
   *Done when:* class counts are printed per split and a sample batch is plotted.
-- [ ] **M2-05 Augmentations** (S): mirror, scale, rotation, joint dropout, time warp, landmark jitter; each switchable in config.
+- [x] **M2-05 Augmentations** (S): mirror, scale, rotation, joint dropout, time warp, landmark jitter; each switchable in config.
   *Done when:* tests confirm shapes and label preservation.
-- [ ] **M2-06 TCN model** (S): configurable depth/width/dropout, under 1M parameters.
+- [ ] ⏳ **M2-06 TCN model** (S): configurable depth/width/dropout, under 1M parameters.
   *Done when:* forward test passes on CPU.
-- [ ] **M2-07 Training loop** (L): AdamW, cosine schedule, class balancing, early stopping on validation AUPRC, mixed precision on GPU, full seeding, best checkpoint saved. *Needs:* M2-04, M2-05, M2-06.
+- [ ] ⏳ **M2-07 Training loop** (L): AdamW, cosine schedule, class balancing, early stopping on validation AUPRC, mixed precision on GPU, full seeding, best checkpoint saved. *Needs:* M2-04, M2-05, M2-06.
   *Done when:* two runs with the same seed give the same metrics on CPU.
-- [ ] **M2-08 Run folders** (S): `runs/<timestamp>-<name>/` with resolved config, git sha, data index hash, environment info, logs and `metrics.json`.
+- [x] **M2-08 Run folders** (S): `runs/<timestamp>-<name>/` with resolved config, git sha, data index hash, environment info, logs and `metrics.json`.
 - [x] **M2-09 `AlertPolicy`** (M): streaming `update(t, p)` with EMA, k-of-n over threshold, hysteresis, minimum event duration and cooldown; returns state and event start/end; pure Python/numpy.
   *Done when:* table-driven tests cover every transition and edge case (gaps, out-of-order timestamps).
 - [x] **M2-10 `StreamScorer`** (M): consumes frames, keeps a ring buffer, emits a score every stride through any `predict(window)` callable, so the same code runs offline with torch and online with ONNX. *Needs:* M2-02, M2-03.
   *Done when:* offline batch scoring and streaming give identical scores.
-- [ ] **M2-11 Calibration** (S): temperature scaling on validation; ECE before and after.
-- [ ] **M2-12 Policy fitting** (M): stream every validation clip through `StreamScorer` + `AlertPolicy`; grid search; objective from config; writes three presets (high sensitivity / balanced / low false alarm). *Needs:* M2-09, M2-10, M2-11.
+- [x] **M2-11 Calibration** (S): temperature scaling on validation; ECE before and after.
+- [x] **M2-12 Policy fitting** (M): stream every validation clip through `StreamScorer` + `AlertPolicy`; grid search; objective from config; writes three presets (high sensitivity / balanced / low false alarm). *Needs:* M2-09, M2-10, M2-11.
   *Done when:* presets are written with their validation metrics.
 - [x] **M2-13 Event metrics** (M): matching rule (alert within the fall interval plus tolerances), event recall, precision, false alerts per hour of ADL, detection delay.
   *Done when:* unit tests on hand-built timelines pass.
-- [ ] **M2-14 Evaluation** (M): `sg-ml evaluate` on test splits and cross-dataset pairs → `report.md` (tables, PR curve, example timelines) + `metrics.json`. *Needs:* M2-12, M2-13.
-- [ ] **M2-15 Experiment configs** (S): `caucafall_tcn.yaml`, `le2i_tcn.yaml`, `mixed_tcn.yaml`.
-- [ ] **M2-16 Pipeline smoke test in CI** (S): fixture dataset → ingest → 1 epoch → calibrate → policy → evaluate, in under 1 minute. *Needs:* M1-12, M2-14.
+- [x] **M2-14 Evaluation** (M): `sg-ml evaluate` on test splits and cross-dataset pairs → `report.md` (tables, PR curve, example timelines) + `metrics.json`. *Needs:* M2-12, M2-13.
+- [x] **M2-15 Experiment configs** (S): `caucafall_tcn.yaml`, `le2i_tcn.yaml`, `mixed_tcn.yaml`.
+- [ ] ⏳ **M2-16 Pipeline smoke test in CI** (S): fixture dataset → ingest → 1 epoch → calibrate → policy → evaluate, in under 1 minute. *Needs:* M1-12, M2-14.
 - [ ] **M2-17 Baseline runs and tuning** (L): train the three configs, compare with the gates in PLAN.md §8, small sweep on window length, width and augmentation.
   *Done when:* a chosen run is documented in `docs/experiments.md`.
 

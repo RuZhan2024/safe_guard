@@ -298,6 +298,59 @@ def compare_poses(
     typer.echo(f"wrote {out}")
 
 
+@app.command()
+def train(
+    config: Annotated[
+        Path, typer.Argument(help="Experiment config, e.g. configs/experiments/mixed_tcn.yaml")
+    ],
+    epochs: Annotated[int | None, typer.Option(help="Override the number of epochs.")] = None,
+    runs_dir: Annotated[Path, typer.Option(help="Where run folders are created.")] = Path("runs"),
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Train, calibrate, fit alert presets and evaluate one experiment; writes runs/<id>/."""
+    from safe_guard_ml.experiment import ExperimentConfig
+    from safe_guard_ml.pipeline import run_experiment
+    from safe_guard_ml.pose import PoseConfig
+
+    cfg = ExperimentConfig.load(config)
+    if epochs is not None:
+        cfg = cfg.model_copy(update={"train": cfg.train.model_copy(update={"epochs": epochs})})
+    pose_id = PoseConfig.load(configs_dir / "pose.yaml").model_id
+    run_dir = run_experiment(
+        cfg,
+        index_file=data_dir / "index" / "clips.jsonl",
+        poses_dir=data_dir / "poses" / pose_id,
+        runs_dir=runs_dir,
+        extra_meta={"pose_model": pose_id, "config_file": config.as_posix()},
+        log=typer.echo,
+    )
+    typer.echo(f"done: {run_dir}")
+
+
+@app.command()
+def smoke(
+    work_dir: Annotated[Path, typer.Option(help="Scratch folder.")] = Path("data/smoke"),
+) -> None:
+    """Run the whole training pipeline on the synthetic dataset in about a minute (CI)."""
+    import shutil
+
+    from safe_guard_ml.cli_config import smoke_config
+    from safe_guard_ml.fixtures import make_fixture_dataset
+    from safe_guard_ml.pipeline import run_experiment
+
+    shutil.rmtree(work_dir, ignore_errors=True)
+    make_fixture_dataset(work_dir / "poses", work_dir / "index" / "clips.jsonl", n_per_class=6)
+    run_dir = run_experiment(
+        smoke_config(),
+        index_file=work_dir / "index" / "clips.jsonl",
+        poses_dir=work_dir / "poses",
+        runs_dir=work_dir / "runs",
+        log=typer.echo,
+    )
+    typer.echo(f"smoke run ok: {run_dir}")
+
+
 @app.command("make-fixture")
 def make_fixture(
     out_dir: Annotated[Path, typer.Argument(help="Folder for the synthetic poses and index.")],

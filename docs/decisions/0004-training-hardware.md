@@ -1,6 +1,6 @@
 # 0004. Training hardware and PyTorch builds
 
-- Status: Proposed
+- Status: Accepted (CPU part; the CUDA extra is added only if a GPU is confirmed)
 - Date: 2026-11-03
 
 ## Context
@@ -8,7 +8,7 @@ The baseline model (a TCN under 1M parameters on pose sequences) is small enough
 
 ## Decision
 - PyTorch is added to `safe-guard-ml` in M2.
-- The default lock uses CPU wheels (from the PyTorch CPU index) on Linux and Windows so CI and laptops stay light.
+- The default lock uses CPU wheels (from the PyTorch CPU index, configured in the root `pyproject.toml`) on Linux and Windows so CI and laptops stay light.
 - An optional `cuda` extra (configured with uv's conflicting-extras support) installs CUDA wheels for a local GPU.
 - The API never depends on PyTorch; it serves ONNX (see PLAN.md §3).
 

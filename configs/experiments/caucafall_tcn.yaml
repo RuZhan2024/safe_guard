@@ -1,0 +1,8 @@
+# Train and select on CAUCAFall (subject-grouped splits); test on all datasets.
+name: caucafall_tcn
+seed: 42
+description: TCN trained on CAUCAFall only; LE2i and replay are cross-dataset tests.
+data:
+  train: [caucafall]
+  val: [caucafall]
+  test: [caucafall, le2i, replay]

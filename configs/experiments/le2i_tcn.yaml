@@ -1,0 +1,8 @@
+# Train and select on LE2i (clip-level splits); test on all datasets.
+name: le2i_tcn
+seed: 42
+description: TCN trained on LE2i only; CAUCAFall and replay are cross-dataset tests.
+data:
+  train: [le2i]
+  val: [le2i]
+  test: [le2i, caucafall, replay]

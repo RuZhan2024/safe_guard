@@ -3,7 +3,6 @@ name = "safe-guard-ml"
 version = "0.1.0"
 description = "Safe Guard ML pipeline: ingest, pose extraction, splits, training, calibration, policy fitting, evaluation, export"
 requires-python = ">=3.12,<3.13"
-# PyTorch is added in M2 together with ADR 0004 (training hardware / CPU vs CUDA wheels).
 dependencies = [
     "safe-guard-core",
     "numpy>=2.0",
@@ -14,6 +13,8 @@ dependencies = [
     # mediapipe brings opencv-contrib-python (cv2); do not add another OpenCV package,
     # two distributions both providing cv2 conflict.
     "mediapipe>=0.10.14",
+    # CPU wheels by default (ADR 0004); see [tool.uv.sources] in the workspace root.
+    "torch>=2.4",
 ]
 
 [project.scripts]

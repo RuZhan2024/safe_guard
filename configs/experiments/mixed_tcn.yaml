@@ -1,0 +1,10 @@
+# Train on CAUCAFall and LE2i together. All other settings use the defaults in
+# safe_guard_ml.experiment (FeatureSpec v1: 25 Hz, 2.0 s windows, 0.25 s stride; TCN with
+# 64 channels and 4 levels; 40 epochs with early stopping on validation AP).
+name: mixed_tcn
+seed: 42
+description: TCN trained on CAUCAFall + LE2i; replay is the external test.
+data:
+  train: [caucafall, le2i]
+  val: [caucafall, le2i]
+  test: [caucafall, le2i, replay]

@@ -1,0 +1,138 @@
+"""Labelled training windows built from extracted poses (task M2-04).
+
+Windows are defined by their end time on each clip's scoring grid
+(:func:`safe_guard_core.features.window_ends`), exactly as the product scores a stream,
+so the model is trained on the same windows it will see in use.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import numpy.typing as npt
+
+from safe_guard_core.features import FeatureSpec, window_ends, window_features
+from safe_guard_core.poses import PoseSequence
+from safe_guard_ml.augment import augment_segment
+from safe_guard_ml.experiment import AugmentConfig, LabelRule
+from safe_guard_ml.index import Clip, FallInterval
+
+
+def descent(fall: FallInterval, clip: Clip, rule: LabelRule) -> tuple[float, float]:
+    if clip.fall_label == "descent":
+        return fall.start_s, fall.end_s
+    return fall.start_s, min(fall.end_s, fall.start_s + rule.descent_s)
+
+
+def window_label(clip: Clip, end_s: float, window_s: float, rule: LabelRule) -> tuple[int, float]:
+    """``(label, weight)`` for the window ``[end_s - window_s, end_s]``."""
+    start_s = end_s - window_s
+    ignored = False
+    for fall in clip.falls:
+        a, b = descent(fall, clip, rule)
+        overlap = max(0.0, min(end_s, b) - max(start_s, a))
+        if overlap >= min(rule.min_overlap_s, b - a) - 1e-9:
+            return 1, 1.0
+        if a < end_s <= b + rule.ignore_after_s:
+            ignored = True
+    return 0, (0.0 if ignored else 1.0)
+
+
+@dataclass(frozen=True)
+class Sample:
+    clip: int  # index into WindowSet.clips
+    end_ms: float
+    label: int
+    weight: float
+
+
+class WindowSet:
+    """All scoring windows of a set of clips, with labels.
+
+    ``features(i)`` computes the model input of sample ``i``; pass ``rng`` and an
+    :class:`AugmentConfig` to get a randomly augmented version for training.
+    """
+
+    def __init__(
+        self,
+        clips: Sequence[Clip],
+        poses_dir: Path,
+        spec: FeatureSpec,
+        rule: LabelRule,
+    ) -> None:
+        self.clips = list(clips)
+        self.spec = spec
+        self.rule = rule
+        self.sequences: list[PoseSequence] = []
+        missing = [c.clip_id for c in self.clips if not (poses_dir / f"{c.clip_id}.npz").exists()]
+        if missing:
+            raise FileNotFoundError(
+                f"{len(missing)} clip(s) have no extracted poses in {poses_dir} "
+                f"(first: {missing[0]}); run `sg-ml extract-poses`"
+            )
+        self.samples: list[Sample] = []
+        for ci, clip in enumerate(self.clips):
+            seq = PoseSequence.load(poses_dir / f"{clip.clip_id}.npz")
+            self.sequences.append(seq)
+            for end in window_ends(seq, spec):
+                label, weight = window_label(clip, float(end) / 1000.0, spec.window_s, rule)
+                self.samples.append(Sample(ci, float(end), label, weight))
+        self._cache: npt.NDArray[np.float32] | None = None
+
+    def __len__(self) -> int:
+        return len(self.samples)
+
+    @property
+    def labels(self) -> npt.NDArray[np.float32]:
+        return np.array([s.label for s in self.samples], dtype=np.float32)
+
+    @property
+    def weights(self) -> npt.NDArray[np.float32]:
+        return np.array([s.weight for s in self.samples], dtype=np.float32)
+
+    def aspect(self, ci: int) -> float:
+        c = self.clips[ci]
+        return c.width / c.height
+
+    def features(
+        self,
+        i: int,
+        rng: np.random.Generator | None = None,
+        augment: AugmentConfig | None = None,
+    ) -> npt.NDArray[np.float32]:
+        s = self.samples[i]
+        seq = self.sequences[s.clip]
+        aspect = self.aspect(s.clip)
+        if rng is not None and augment is not None:
+            seq = augment_segment(seq, s.end_ms, self.spec, aspect, augment, rng)
+        return window_features(seq, s.end_ms, self.spec, aspect)
+
+    def all_features(self) -> npt.NDArray[np.float32]:
+        """``[N, T, F]`` un-augmented features of every sample (computed once, then cached)."""
+        if self._cache is None:
+            out = np.zeros((len(self), self.spec.n_frames, self.spec.n_features), dtype=np.float32)
+            for i in range(len(self)):
+                out[i] = self.features(i)
+            self._cache = out
+        return self._cache
+
+    def clip_indices(self) -> dict[str, list[int]]:
+        """Sample indices per clip id, in time order."""
+        out: dict[str, list[int]] = {c.clip_id: [] for c in self.clips}
+        for i, s in enumerate(self.samples):
+            out[self.clips[s.clip].clip_id].append(i)
+        return out
+
+    def summary(self) -> dict[str, float]:
+        w = self.weights
+        y = self.labels
+        return {
+            "clips": float(len(self.clips)),
+            "windows": float(len(self)),
+            "positive": float(((y == 1) & (w > 0)).sum()),
+            "negative": float(((y == 0) & (w > 0)).sum()),
+            "ignored": float((w == 0).sum()),
+        }

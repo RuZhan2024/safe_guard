@@ -257,6 +257,21 @@ def task_poses() -> None:
     print(f"\nPoses done. Logs are in {LOGS}.")
 
 
+EXPERIMENTS = ("caucafall_tcn", "le2i_tcn", "mixed_tcn")
+
+
+def task_train() -> None:
+    """Train and evaluate the three baseline experiments (runs/<id>/report.md each)."""
+    for name in EXPERIMENTS:
+        sg_ml("train", f"configs/experiments/{name}.yaml", log=f"train-{name}.log")
+    print(f"\nTraining done. Reports are in runs/*/report.md; logs in {LOGS}.")
+
+
+def task_smoke() -> None:
+    """Run the full training pipeline on synthetic data (about a minute)."""
+    sg_ml("smoke", log="smoke.log")
+
+
 def task_pose_compare() -> None:
     """Compare pose models and thresholds on poorly detected fall clips (M1-10)."""
     sg_ml("compare-poses", log="pose-compare.log")
@@ -288,6 +303,8 @@ TASKS: dict[str, Callable[[], None]] = {
     "audit": task_audit,
     "poses": task_poses,
     "pose-compare": task_pose_compare,
+    "smoke": task_smoke,
+    "train": task_train,
 }
 
 

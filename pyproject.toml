@@ -29,6 +29,13 @@ members = ["packages/core", "packages/ml", "apps/api"]
 safe-guard-core = { workspace = true }
 safe-guard-ml = { workspace = true }
 safe-guard-api = { workspace = true }
+# PyTorch CPU wheels on Linux and Windows (ADR 0004); macOS wheels on PyPI are CPU-only.
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
