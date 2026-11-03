@@ -8,7 +8,7 @@ v2 had no authentication, so a public deployment exposed the event history, care
 
 ## Decision
 - One admin account, created on first start from `SG_ADMIN_EMAIL` / `SG_ADMIN_PASSWORD`.
-- Password hashed with Argon2; login returns an HTTP-only, `SameSite=Lax`, `Secure` (in production) session cookie signed with `SG_SECRET_KEY`.
+- Password hashed with scrypt from the Python standard library (memory-hard like Argon2, with no native dependency to install on Windows or in the container); login returns an HTTP-only, `SameSite=Lax`, `Secure` (in production) session cookie signed with `SG_SECRET_KEY`.
 - All `/api/*` routes and the WebSocket require the session, except `/api/health` and `/api/auth/login`.
 - Login is rate-limited.
 

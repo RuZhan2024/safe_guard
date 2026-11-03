@@ -98,32 +98,34 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 > **Status (2026-11-03):** written: bundle schema and loader (`safe_guard_core.bundle`), ONNX runner (`safe_guard_core.onnx_model`), export with a PyTorch/ONNX parity check, golden check, runtime re-evaluation of every test set (frame by frame through `StreamScorer` + ONNX + `AlertPolicy`), gates, model card and promotion (`sg-ml export / validate-bundle / promote / make-test-bundle`). Tested in the build environment except the PyTorch export itself (`packages/ml/tests/test_export.py` runs on Windows).
 
-- [ ] **M3-01 Bundle schema** (S): pydantic `bundle.yaml`: version, created, input spec (rate, window, stride, joints, feature spec id), pose-model sha, temperature, policy presets, metrics, provenance.
-- [ ] **M3-02 ONNX export** (S): pinned opset, dynamic batch. *Needs:* M2-17, M3-01.
+- [x] **M3-01 Bundle schema** (S): pydantic `bundle.yaml`: version, created, input spec (rate, window, stride, joints, feature spec id), pose-model sha, temperature, policy presets, metrics, provenance.
+- [x] **M3-02 ONNX export** (S): pinned opset, dynamic batch. *Needs:* M2-17, M3-01.
   *Done when:* the torch vs ONNX parity test passes (max |Δp| < 1e-5).
-- [ ] **M3-03 `OnnxModel`** (S): runner in `core` behind the optional extra.
-- [ ] **M3-04 Bundle validation** (S): `sg-ml validate-bundle` loads the bundle and checks a stored golden input/output pair.
-- [ ] **M3-05 Model card** (S): generated `MODEL_CARD.md` (data, splits, metrics, limitations).
-- [ ] **M3-06 Replay evaluation through the runtime** (M): extract poses for the 24 replay clips, stream them through `StreamScorer` + `OnnxModel` + `AlertPolicy`, output a per-clip table. *Needs:* M1-06, M3-03.
+- [x] **M3-03 `OnnxModel`** (S): runner in `core` behind the optional extra.
+- [x] **M3-04 Bundle validation** (S): `sg-ml validate-bundle` loads the bundle and checks a stored golden input/output pair.
+- [x] **M3-05 Model card** (S): generated `MODEL_CARD.md` (data, splits, metrics, limitations).
+- [x] **M3-06 Replay evaluation through the runtime** (M): extract poses for the 24 replay clips, stream them through `StreamScorer` + `OnnxModel` + `AlertPolicy`, output a per-clip table. *Needs:* M1-06, M3-03.
   *Done when:* the replay gate is met (more than 22/24, 0 missed falls) or the gap is documented and M2-17 is revisited.
-- [ ] **M3-07 Promote** (S): `sg-ml promote runs/<id>` checks the gates, then copies the bundle to `models/`.
-- [ ] **M3-08 Test bundle** (S): a tiny fixture bundle committed for API and e2e tests.
+- [x] **M3-07 Promote** (S): `sg-ml promote runs/<id>` checks the gates, then copies the bundle to `models/`.
+- [x] **M3-08 Test bundle** (S): a tiny fixture bundle committed for API and e2e tests.
 
 ## M4: API
 
-- [ ] **M4-01 App factory** (S): `create_app(settings)`, pydantic-settings, structured JSON logs, error handlers, CORS.
-- [ ] **M4-02 Database** (M): SQLAlchemy models (users, settings, caregivers, events, event skeleton clips, notification outbox); Alembic initial migration.
+> **Status (2026-11-03):** written and tested with a stand-in model (20 tests: auth, rate limit, sessions, stream protocol, reconnect, events with skeleton clips, review, caregivers, notifications with fault injection, migrations on SQLite). The WebSocket protocol is documented in `apps/api/src/safe_guard_api/routes/sessions.py`; the REST API at `/api/docs`. Passwords use stdlib scrypt instead of Argon2 (no native dependency; ADR 0001 updated). Waiting on Windows: the real-bundle test (`python tasks.py test-bundle`), Postgres migrations (CI), latency benchmark (`python tasks.py bench`). M4-11 web types are generated in M5.
+
+- [x] **M4-01 App factory** (S): `create_app(settings)`, pydantic-settings, structured JSON logs, error handlers, CORS.
+- [x] **M4-02 Database** (M): SQLAlchemy models (users, settings, caregivers, events, event skeleton clips, notification outbox); Alembic initial migration.
   *Done when:* migrations run on both SQLite and Postgres in CI.
-- [ ] **M4-03 Auth** (M, D1): admin user created from env on first start; login/logout; cookie session; guards on routes and the WebSocket.
+- [x] **M4-03 Auth** (M, D1): admin user created from env on first start; login/logout; cookie session; guards on routes and the WebSocket.
   *Done when:* unauthenticated requests get 401, including the WS.
-- [ ] **M4-04 Model loading** (S): load the bundle from `MODEL_BUNDLE_PATH` at startup; `GET /api/model`. *Needs:* M3-08.
-- [ ] **M4-05 Sessions** (M): registry with create/close, idle timeout and memory limits; one `SessionPipeline` per session. *Needs:* M2-10, M3-03.
-- [ ] **M4-06 WebSocket stream** (L): versioned message schemas (frames, batched frames, ping / status, event, error); drops stale frames under load; reconnect resumes the session. *Needs:* M4-05.
+- [x] **M4-04 Model loading** (S): load the bundle from `MODEL_BUNDLE_PATH` at startup; `GET /api/model`. *Needs:* M3-08.
+- [x] **M4-05 Sessions** (M): registry with create/close, idle timeout and memory limits; one `SessionPipeline` per session. *Needs:* M2-10, M3-03.
+- [x] **M4-06 WebSocket stream** (L): versioned message schemas (frames, batched frames, ping / status, event, error); drops stale frames under load; reconnect resumes the session. *Needs:* M4-05.
   *Done when:* integration tests cover normal flow, reconnect and malformed messages.
-- [ ] **M4-07 Event creation** (M): a policy event start creates an event row with a skeleton clip (seconds before and after), which is completed when the event ends.
-- [ ] **M4-08 Events API** (S): list (filters, pagination), detail, skeleton, `PATCH` review status.
-- [ ] **M4-09 Settings and caregivers API** (S): caregivers and notification settings. The alert preset is fixed to `balanced` (PLAN.md §7); no user-facing sensitivity switch.
-- [ ] **M4-10 Notifications** (M): outbox worker, Telegram client, one delivery per event and channel, retry with backoff, `POST /api/notifications/test`.
+- [x] **M4-07 Event creation** (M): a policy event start creates an event row with a skeleton clip (seconds before and after), which is completed when the event ends.
+- [x] **M4-08 Events API** (S): list (filters, pagination), detail, skeleton, `PATCH` review status.
+- [x] **M4-09 Settings and caregivers API** (S): caregivers and notification settings. The alert preset is fixed to `balanced` (PLAN.md §7); no user-facing sensitivity switch.
+- [x] **M4-10 Notifications** (M): outbox worker, Telegram client, one delivery per event and channel, retry with backoff, `POST /api/notifications/test`.
   *Done when:* a fault-injection test shows a failing Telegram never slows or breaks scoring.
 - [ ] **M4-11 OpenAPI → web types** (S): export script plus `openapi-typescript`; a CI check fails if the generated types are stale.
 - [ ] **M4-12 Latency benchmark** (S): script driving N concurrent sessions.

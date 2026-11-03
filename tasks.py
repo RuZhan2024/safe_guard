@@ -189,7 +189,7 @@ def task_lock() -> None:
 
 
 def task_dev() -> None:
-    """Run the web dev server on http://localhost:5173 (the API is added in M4)."""
+    """Run the web dev server on http://localhost:5173 (start the API with `api`)."""
     npm("run", "dev")
 
 
@@ -280,6 +280,26 @@ def task_pose_compare() -> None:
     print(f"\nComparison done. Report: {LOGS / 'pose-compare.md'}")
 
 
+def task_api() -> None:
+    """Run the API on http://127.0.0.1:8000 with auto-reload (reads .env; needs a bundle)."""
+    uv("run", "python", "-m", "safe_guard_api", "--reload")
+
+
+def task_test_bundle() -> None:
+    """Train a tiny model on synthetic data and export it as the API test bundle."""
+    sg_ml("make-test-bundle", log="make-test-bundle.log")
+
+
+def task_openapi() -> None:
+    """Write the API schema to apps/web/src/api/openapi.json (for the web app's types)."""
+    uv("run", "python", "-m", "safe_guard_api.openapi")
+
+
+def task_bench() -> None:
+    """Scoring latency with 8 concurrent sessions on the promoted bundle (target p95 < 50 ms)."""
+    uv("run", "python", "-m", "safe_guard_api.bench", "--sessions", "8", "--seconds", "60")
+
+
 def task_audit() -> None:
     """Report known vulnerabilities in web dependencies (npm audit)."""
     npm("audit")
@@ -294,6 +314,7 @@ TASKS: dict[str, Callable[[], None]] = {
     "setup": task_setup,
     "lock": task_lock,
     "dev": task_dev,
+    "api": task_api,
     "lint": task_lint,
     "fmt": task_fmt,
     "typecheck": task_typecheck,
@@ -307,6 +328,9 @@ TASKS: dict[str, Callable[[], None]] = {
     "pose-compare": task_pose_compare,
     "smoke": task_smoke,
     "train": task_train,
+    "test-bundle": task_test_bundle,
+    "openapi": task_openapi,
+    "bench": task_bench,
 }
 
 
