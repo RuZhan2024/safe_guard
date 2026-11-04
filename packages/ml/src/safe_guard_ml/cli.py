@@ -126,7 +126,7 @@ def _poses_dir(data_dir: Path, configs_dir: Path) -> Path:
 def extract_poses(
     dataset: DatasetOpt = None,
     workers: Annotated[
-        int | None, typer.Option(help="Parallel processes (default: CPUs - 1).")
+        int | None, typer.Option(help="Parallel processes (default: CPUs - 1, at most 4).")
     ] = None,
     force: Annotated[bool, typer.Option(help="Re-extract even if up to date.")] = False,
     limit: Annotated[

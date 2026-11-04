@@ -103,6 +103,9 @@ def iter_frames(video: Path) -> Iterator[tuple[int, np.ndarray]]:
         cap.release()
 
 
+#: Upper limit for the default number of extraction processes.
+DEFAULT_MAX_WORKERS = 4
+
 #: Each side of a person box is extended by this fraction of the box size before cropping.
 CROP_MARGIN = 0.25
 #: Crops are at least this fraction of the frame's width and height.
@@ -293,7 +296,10 @@ def extract_many(
 ) -> list[ExtractResult]:
     """Extract poses for ``clips`` in parallel processes; failures are logged to
     ``<poses_dir>/failures.jsonl`` and do not stop the batch."""
-    n_workers = workers or max(1, (os.cpu_count() or 2) - 1)
+    # Each worker holds its own copy of OpenCV and the heavy pose model (several hundred MB),
+    # so the default stays modest; too many at once exhausts memory on Windows ("the paging
+    # file is too small").
+    n_workers = workers or max(1, min((os.cpu_count() or 2) - 1, DEFAULT_MAX_WORKERS))
     results: list[ExtractResult] = []
     jobs = [(c, data_dir, poses_dir, model_sha, force, crop) for c in clips]
     with ProcessPoolExecutor(
