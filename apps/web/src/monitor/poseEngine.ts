@@ -1,6 +1,7 @@
 // Runs MediaPipe Pose Landmarker: in a Web Worker when possible, otherwise on the page.
 import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
 
+import { FixtureEngine } from "./fixtureEngine";
 import {
   type Delegate,
   LANDMARKER_OPTIONS,
@@ -12,7 +13,7 @@ import {
 
 export interface PoseEngine {
   readonly delegate: Delegate;
-  readonly where: "worker" | "page";
+  readonly where: "worker" | "page" | "fixture";
   /** Detect the pose in the current video frame. Timestamps must increase. */
   detect(video: HTMLVideoElement, t_ms: number): Promise<PoseResult>;
   close(): void;
@@ -122,8 +123,10 @@ class PageEngine implements PoseEngine {
 
 let shared: Promise<PoseEngine> | null = null;
 
-/** The pose engine, created once per page (loading the model takes a few seconds). */
+/** The pose engine, created once per page (loading the model takes a few seconds). An
+ * end-to-end test can supply recorded poses instead (see fixtureEngine.ts). */
 export function getPoseEngine(): Promise<PoseEngine> {
+  if (window.__SG_POSE_FIXTURE__) return Promise.resolve(new FixtureEngine());
   shared ??= WorkerEngine.start().catch((e: unknown) => {
     console.warn("pose worker unavailable, running on the page instead:", e);
     return PageEngine.start();

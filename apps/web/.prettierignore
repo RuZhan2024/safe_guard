@@ -4,3 +4,6 @@ node_modules
 package-lock.json
 public/mediapipe
 src/api/openapi.json
+e2e/fixtures
+test-results
+playwright-report

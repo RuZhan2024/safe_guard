@@ -383,6 +383,15 @@ def task_bench() -> None:
     uv("run", "python", "-m", "safe_guard_api.bench", "--sessions", "8", "--seconds", "60")
 
 
+def task_e2e() -> None:
+    """End-to-end test against a running stack (default http://127.0.0.1:8000; set
+    SG_E2E_URL, e.g. http://localhost:5173 for the dev server, and SG_E2E_PASSWORD)."""
+    if not os.environ.get("SG_E2E_PASSWORD"):
+        raise TaskError("set SG_E2E_PASSWORD to the admin password of the running instance")
+    npm("exec", "--", "playwright", "install", "chromium")  # once; quick when present
+    npm("run", "e2e")
+
+
 def task_audit() -> None:
     """Report known vulnerabilities in web dependencies (npm audit)."""
     npm("audit")
@@ -419,6 +428,7 @@ TASKS: dict[str, Callable[[], None]] = {
     "bench": task_bench,
     "fps": task_fps,
     "sg-ml": task_sg_ml,
+    "e2e": task_e2e,
 }
 
 

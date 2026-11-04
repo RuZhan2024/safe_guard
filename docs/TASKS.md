@@ -149,6 +149,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 - [x] **M5-10 Polish** (S): responsive layout, keyboard and screen-reader pass, consistent design tokens.
 - [ ] **M5-11 End-to-end test** (M): Playwright against the real API with the fixture bundle: the fall clip creates an event and the ADL clip creates none. *Needs:* M5-06, M3-08.
   *Done when:* it runs green in CI.
+  *Status:* written (`apps/web/e2e`), using recorded skeletons instead of MediaPipe and the promoted bundle instead of the fixture bundle (the synthetic model cannot score real movement); runs in the CI image job. Waiting for the first green CI run.
 
 ## M6: Ship
 

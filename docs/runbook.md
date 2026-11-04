@@ -25,6 +25,23 @@ docker compose up --build   # needs SG_SECRET_KEY and SG_ADMIN_PASSWORD in .env
 
 Open http://localhost:8000. Postgres data is kept in the `pgdata` volume.
 
+## End-to-end test
+
+`apps/web/e2e/replay.e2e.ts` logs in, replays a recorded fall and a walking clip (their
+skeletons, with blank videos; see `apps/web/e2e/fixtures/README.md`), checks that only the
+fall raises an alert, then opens and reviews the event. It runs against any running stack:
+
+```
+# PowerShell; the dev server (python tasks.py api + python tasks.py dev) or the image
+$env:SG_E2E_URL = "http://localhost:5173"   # vite listens on localhost (IPv6 on Windows)
+$env:SG_E2E_PASSWORD = "<admin password>"
+python tasks.py e2e
+```
+
+CI runs it against the Docker image (job "Docker image and end-to-end test"); after a
+deploy, point `SG_E2E_URL` at the service to check it. The test raises one real event,
+which then shows in the event list (reviewed as a confirmed fall).
+
 ## Deploy to Render
 
 1. Push the repository to GitHub.
