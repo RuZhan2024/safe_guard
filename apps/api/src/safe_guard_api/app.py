@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncGenerator, Callable
+import time
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 import safe_guard_api
 from safe_guard_api.db import Database, migrate
@@ -26,6 +27,7 @@ from safe_guard_api.sessions import SessionRegistry
 from safe_guard_api.settings import Settings
 from safe_guard_api.state import AppState
 from safe_guard_api.store import app_settings, ensure_admin
+from safe_guard_api.web import mount_web
 from safe_guard_core.bundle import MANIFEST, BundleManifest, ModelBundle
 
 log = logging.getLogger("safe_guard_api")
@@ -155,6 +157,25 @@ def create_app(
             allow_headers=["*"],
         )
 
+    access = logging.getLogger("safe_guard_api.access")
+
+    @app.middleware("http")
+    async def _access_log(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:  # pyright: ignore[reportUnusedFunction]
+        t0 = time.perf_counter()
+        response = await call_next(request)
+        path = request.url.path
+        if path.startswith("/api/") and path != "/api/health":
+            access.info(
+                "%s %s %d %.1f ms",
+                request.method,
+                path,
+                response.status_code,
+                (time.perf_counter() - t0) * 1000.0,
+            )
+        return response
+
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:  # pyright: ignore[reportUnusedFunction]
         log.exception("unhandled error on %s %s", request.method, request.url.path)
@@ -162,4 +183,6 @@ def create_app(
 
     for module in (system, auth, sessions, events, settings_routes, replay):
         app.include_router(module.router)
+    if cfg.web_dist is not None:
+        mount_web(app, cfg.web_dist)  # last: its catch-all must not shadow the API
     return app

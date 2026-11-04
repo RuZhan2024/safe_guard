@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections import deque
 from typing import Any
 
@@ -78,6 +79,18 @@ async def finish_session(state: AppState, session: MonitorSession) -> None:
         state.sessions.remove(session.id)
         out = session.pipeline.close()
         await persist(state, session, out)
+        steps = sorted(session.step_ms)
+        if steps:
+            log.info(
+                "session %s closed: %d windows scored, scoring p50 %.1f ms, p95 %.1f ms, "
+                "%d events, %d messages dropped",
+                session.id,
+                session.pipeline.windows_scored,
+                steps[len(steps) // 2],
+                steps[int(0.95 * (len(steps) - 1))],
+                len(session.event_ids),
+                session.dropped_messages,
+            )
 
 
 async def persist(state: AppState, session: MonitorSession, out: Output) -> list[dict[str, Any]]:
@@ -245,7 +258,11 @@ async def handle(state: AppState, session: MonitorSession, text: str) -> list[di
         def run() -> Output:
             out = Output()
             for f in frames:
-                out.extend(session.pipeline.push(f))
+                t0 = time.perf_counter()
+                step = session.pipeline.push(f)
+                if step.statuses:  # this frame completed a window: a scoring step
+                    session.step_ms.append((time.perf_counter() - t0) * 1000.0)
+                out.extend(step)
             return out
 
         out = await asyncio.to_thread(run)

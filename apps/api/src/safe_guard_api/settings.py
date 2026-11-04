@@ -23,6 +23,8 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./data/safeguard.sqlite3"
     model_bundle_path: Path = Path("models")
+    #: Built web app (apps/web/dist) to serve at / from the same origin; unset in development.
+    web_dist: Path | None = None
     #: Recorded test clips offered on the Monitor page (served to logged-in users only).
     replay_clips_dir: Path = Path("data/replay_clips")
     replay_clips_config: Path = Path("configs/datasets/replay.yaml")
@@ -32,6 +34,9 @@ class Settings(BaseSettings):
     admin_email: str = "admin@example.com"
     admin_password: SecretStr = SecretStr("")
     cookie_name: str = "sg_session"
+    secure_cookies: bool | None = Field(
+        default=None, description="Secure cookie flag; default: on in production"
+    )
     session_max_age_s: int = Field(default=7 * 24 * 3600, gt=0)
     login_attempts_per_minute: int = Field(default=5, gt=0)
 
@@ -47,6 +52,15 @@ class Settings(BaseSettings):
     notification_poll_s: float = Field(default=2.0, gt=0)
     notification_timeout_s: float = Field(default=5.0, gt=0)
     notification_max_attempts: int = Field(default=5, gt=0)
+
+    @field_validator("database_url")
+    @classmethod
+    def _driver(cls, v: str) -> str:
+        # Hosting providers hand out postgres:// URLs; SQLAlchemy needs the driver named.
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix) :]
+        return v
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -73,4 +87,4 @@ class Settings(BaseSettings):
 
     @property
     def cookie_secure(self) -> bool:
-        return self.env == "production"
+        return self.secure_cookies if self.secure_cookies is not None else self.env == "production"

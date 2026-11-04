@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -35,6 +36,8 @@ class MonitorSession:
     dropped_messages: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     closed: bool = False
+    #: Time of each scoring step (features + model + policy) in ms, for latency reporting.
+    step_ms: deque[float] = field(default_factory=lambda: deque[float](maxlen=20_000))
 
     def touch(self) -> None:
         self.last_seen = time.monotonic()

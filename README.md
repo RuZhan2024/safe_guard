@@ -4,7 +4,7 @@ Pose-based fall detection: an ML pipeline that trains a fall detector from publi
 
 This is a from-scratch rebuild. Plan and architecture: [docs/PLAN.md](docs/PLAN.md). Task breakdown: [docs/TASKS.md](docs/TASKS.md). Decisions: [docs/decisions/](docs/decisions/).
 
-**Status:** M0 (foundation) in progress.
+**Status:** release candidate `3.0.0-rc.1`: training pipeline, model bundle, API and web app work end to end. The replay acceptance target is not met yet (19/24 clips; see [docs/experiments.md](docs/experiments.md) and the model card in `models/`).
 
 ## Repository layout
 
@@ -31,8 +31,11 @@ The same commands work in PowerShell, macOS and Linux. `tasks.py` uses only the 
 ```bash
 python tasks.py setup    # installs uv if missing, creates .venv (Python 3.12), installs web packages, runs checks
 python tasks.py check    # lint, type-check and unit tests (the same as CI)
-python tasks.py dev      # web dev server on http://localhost:5173
+python tasks.py api      # API on http://127.0.0.1:8000 (second terminal)
+python tasks.py dev      # web app on http://localhost:5173, log in as admin@example.com / admin
 ```
+
+Production image, deployment, model promotion and secrets: [docs/runbook.md](docs/runbook.md).
 
 Run `python tasks.py --help` to list every task; add `--dry-run` to see the commands without running them.
 

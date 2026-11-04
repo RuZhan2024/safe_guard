@@ -127,37 +127,41 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 - [x] **M4-09 Settings and caregivers API** (S): caregivers and notification settings. The alert preset is fixed to `balanced` (PLAN.md §7); no user-facing sensitivity switch.
 - [x] **M4-10 Notifications** (M): outbox worker, Telegram client, one delivery per event and channel, retry with backoff, `POST /api/notifications/test`.
   *Done when:* a fault-injection test shows a failing Telegram never slows or breaks scoring.
-- [ ] **M4-11 OpenAPI → web types** (S): export script plus `openapi-typescript`; a CI check fails if the generated types are stale.
+- [x] **M4-11 OpenAPI → web types** (S): export script plus `openapi-typescript`; a CI check fails if the generated types are stale.
 - [ ] **M4-12 Latency benchmark** (S): script driving N concurrent sessions.
   *Done when:* p95 scoring step < 50 ms on the target instance size.
 
 ## M5: Web
 
-- [ ] **M5-01 App shell** (M): router, layout, navigation, login page, API client with TanStack Query, error boundaries. *Needs:* M4-03, M4-11.
-- [ ] **M5-02 Pose worker** (M): PoseLandmarker **heavy** (ADR 0009) in a Web Worker (VIDEO mode), model from `public/models`, GPU delegate with CPU fallback, FPS readout. *Needs:* M1-08.
+> **Status (2026-11-04):** done except M5-11. The app runs locally against the API: replay of the recorded clips (single or all 24, scored per clip) and live camera. M5-02's frame-rate target still needs measuring on a mid-range laptop.
+
+- [x] **M5-01 App shell** (M): router, layout, navigation, login page, API client with TanStack Query, error boundaries. *Needs:* M4-03, M4-11.
+- [x] **M5-02 Pose worker** (M): PoseLandmarker **heavy** (ADR 0009) in a Web Worker (VIDEO mode), model from `public/models`, GPU delegate with CPU fallback, FPS readout. *Needs:* M1-08.
   *Done when:* it runs at ≥ 15 FPS on a mid-range laptop in Chrome and Safari.
-- [ ] **M5-03 Frame sources** (M): camera (device picker) and video file/bundled clip using `requestVideoFrameCallback` with real timestamps.
-- [ ] **M5-04 Monitor state machine and WS client** (M): `idle → starting → running → stopping`, reconnect with backlog limit. *Needs:* M4-06, M5-02, M5-03.
+- [x] **M5-03 Frame sources** (M): camera (device picker) and video file/bundled clip using `requestVideoFrameCallback` with real timestamps.
+- [x] **M5-04 Monitor state machine and WS client** (M): `idle → starting → running → stopping`, reconnect with backlog limit. *Needs:* M4-06, M5-02, M5-03.
   *Done when:* Vitest covers every transition.
-- [ ] **M5-05 Monitor UI** (M): video with skeleton overlay, status badge, probability timeline, model info and current preset.
-- [ ] **M5-06 Replay tab** (S): bundled demo clips plus local file selection (the file never leaves the browser).
-- [ ] **M5-07 Events page** (M): list with filters, detail with skeleton player, confirm / false-alarm actions.
-- [ ] **M5-08 Dashboard** (S): monitoring status, today's events, backend health.
-- [ ] **M5-09 Settings page** (S): caregivers, notification toggle and test button; shows the active model and preset (read-only).
-- [ ] **M5-10 Polish** (S): responsive layout, keyboard and screen-reader pass, consistent design tokens.
+- [x] **M5-05 Monitor UI** (M): video with skeleton overlay, status badge, probability timeline, model info and current preset.
+- [x] **M5-06 Replay tab** (S): bundled demo clips plus local file selection (the file never leaves the browser).
+- [x] **M5-07 Events page** (M): list with filters, detail with skeleton player, confirm / false-alarm actions.
+- [x] **M5-08 Dashboard** (S): monitoring status, today's events, backend health.
+- [x] **M5-09 Settings page** (S): caregivers, notification toggle and test button; shows the active model and preset (read-only).
+- [x] **M5-10 Polish** (S): responsive layout, keyboard and screen-reader pass, consistent design tokens.
 - [ ] **M5-11 End-to-end test** (M): Playwright against the real API with the fixture bundle: the fall clip creates an event and the ADL clip creates none. *Needs:* M5-06, M3-08.
   *Done when:* it runs green in CI.
 
 ## M6: Ship
 
-- [ ] **M6-01 Images** (S): `Dockerfile.api` (slim, onnxruntime, non-root user) and static web build.
-- [ ] **M6-02 Compose** (S): `compose.yaml` with api + web + postgres.
+> **Status (2026-11-04):** one Docker image serves the API and the web app (same origin for the login cookie; ADR 0005 revised), `compose.yaml` with Postgres, `render.yaml`, request and scoring-latency logs, `pip-audit` / `npm audit` and an image smoke test in CI, runbook and changelog. Bundles ship inside the image (ADR 0007). Not yet verified: the image build (no Docker here; CI builds it), a Render deploy, and the first CI run (needs `git push`). Open: M5-11 end-to-end test, M6-08 release tag, M6-09 retiring v2.
+
+- [x] **M6-01 Images** (S): `Dockerfile.api` (slim, onnxruntime, non-root user) and static web build.
+- [x] **M6-02 Compose** (S): `compose.yaml` with api + web + postgres.
   *Done when:* `docker compose up` gives a working stack from a fresh clone.
-- [ ] **M6-03 Cloud deploy** (M, D5): Render blueprint with API service, static site, Postgres, env vars, health check, migrations on deploy.
-- [ ] **M6-04 Model delivery** (S): deploy pulls the promoted bundle (LFS or a release asset) by version.
-- [ ] **M6-05 Observability** (S): request logs, scoring latency metrics, error reporting.
-- [ ] **M6-06 Security pass** (S): secrets only in env, login rate limit, strict CORS, WS auth, `pip-audit` and `npm audit` in CI.
-- [ ] **M6-07 Documentation** (M): README quick start, architecture, runbook (deploy, rotate secrets, promote a model) and a data guide (how to obtain each dataset).
+- [x] **M6-03 Cloud deploy** (M, D5): Render blueprint with API service, static site, Postgres, env vars, health check, migrations on deploy.
+- [x] **M6-04 Model delivery** (S): deploy pulls the promoted bundle (LFS or a release asset) by version.
+- [x] **M6-05 Observability** (S): request logs, scoring latency metrics, error reporting.
+- [x] **M6-06 Security pass** (S): secrets only in env, login rate limit, strict CORS, WS auth, `pip-audit` and `npm audit` in CI.
+- [x] **M6-07 Documentation** (M): README quick start, architecture, runbook (deploy, rotate secrets, promote a model) and a data guide (how to obtain each dataset).
 - [ ] **M6-08 Release v3.0.0** (S): tag and changelog.
   *Done when:* the deployed instance passes the Playwright replay test.
 - [ ] **M6-09 Retire v2** (S): decide how v3 becomes the default branch (for example, rename `main` to `legacy/v2` and push `rebuild/v3` as `main`).

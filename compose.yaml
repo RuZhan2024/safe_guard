@@ -1,0 +1,40 @@
+# Full stack on one machine: Postgres + the Safe Guard image (API and web app).
+#   1. Put SG_SECRET_KEY and SG_ADMIN_PASSWORD in .env (see .env.example)
+#   2. docker compose up --build
+#   3. open http://localhost:8000
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: safeguard
+      POSTGRES_PASSWORD: safeguard
+      POSTGRES_DB: safeguard
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U safeguard -d safeguard"]
+      interval: 5s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      SG_DATABASE_URL: postgresql+psycopg://safeguard:safeguard@db:5432/safeguard
+      SG_SECRET_KEY: ${SG_SECRET_KEY:?set SG_SECRET_KEY in .env}
+      SG_ADMIN_EMAIL: ${SG_ADMIN_EMAIL:-admin@example.com}
+      SG_ADMIN_PASSWORD: ${SG_ADMIN_PASSWORD:?set SG_ADMIN_PASSWORD in .env}
+      SG_TELEGRAM_BOT_TOKEN: ${SG_TELEGRAM_BOT_TOKEN:-}
+      # plain http on localhost; keep secure cookies on behind https
+      SG_SECURE_COOKIES: "false"
+    volumes:
+      # optional: the recorded test clips for the Monitor page's replay tab
+      - ./data/replay_clips:/app/data/replay_clips:ro
+    restart: unless-stopped
+
+volumes:
+  pgdata:
