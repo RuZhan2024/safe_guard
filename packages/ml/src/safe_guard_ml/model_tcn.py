@@ -49,6 +49,18 @@ class TCN(nn.Module):
         return self.head(pooled).squeeze(1)
 
 
+class Ensemble(nn.Module):
+    """Average of the members' logits (a seed ensemble). Exports as one ONNX graph, so a
+    bundle with an ensemble looks to the product exactly like one with a single model."""
+
+    def __init__(self, members: list[nn.Module]) -> None:
+        super().__init__()
+        self.members = nn.ModuleList(members)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return torch.stack([m(x) for m in self.members], dim=0).mean(dim=0)
+
+
 def build_model(n_features: int, cfg: ModelConfig) -> nn.Module:
     if cfg.kind == "tcn":
         return TCN(n_features, cfg)

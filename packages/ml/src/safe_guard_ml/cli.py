@@ -386,6 +386,38 @@ def make_fixture(
     typer.echo(f"wrote {len(idx)} synthetic clips to {out_dir}")
 
 
+@app.command("ensemble")
+def ensemble_cmd(
+    runs: Annotated[list[Path], typer.Argument(help="Member run folders (same experiment).")],
+    name: Annotated[str, typer.Option(help="Name of the ensemble run.")],
+    runs_dir: Annotated[Path, typer.Option(help="Where the run folder is created.")] = Path("runs"),
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Average the members' logits and evaluate the ensemble like any run (no training)."""
+    from safe_guard_ml.ensemble import ensemble_train_fn, member_configs
+    from safe_guard_ml.pipeline import run_experiment
+    from safe_guard_ml.pose import PoseConfig
+    from safe_guard_ml.trainer import predict_logits
+
+    base = member_configs(runs)
+    cfg = base.model_copy(
+        update={"name": name, "description": f"Ensemble of {', '.join(r.name for r in runs)}"}
+    )
+    pose_id = PoseConfig.load(configs_dir / "pose.yaml").model_id
+    run_dir = run_experiment(
+        cfg,
+        index_file=data_dir / "index" / "clips.jsonl",
+        poses_dir=data_dir / "poses" / pose_id,
+        runs_dir=runs_dir,
+        extra_meta={"pose_model": pose_id, "members": [r.name for r in runs]},
+        log=typer.echo,
+        train_fn=ensemble_train_fn(runs),
+        predict_fn=predict_logits,
+    )
+    typer.echo(f"done: {run_dir}")
+
+
 @app.command("compare-runs")
 def compare_runs(
     experiments: Annotated[list[str], typer.Argument(help="Experiment names, e.g. mixed_tcn.")],

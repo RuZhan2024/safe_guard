@@ -311,6 +311,19 @@ def task_compare() -> None:
     print(f"\nComparison: {ROOT / 'data' / 'logs' / 'compare.md'}")
 
 
+def task_ensemble() -> None:
+    """Average the seed-42/43/44 runs of an experiment (default mixed_tcn) into one model and
+    evaluate it (`python tasks.py ensemble mixed_tcn`). Run `compare` first."""
+    for name in EXTRA or ["mixed_tcn"]:
+        members: list[str] = []
+        for seed in SEEDS:
+            found = sorted((ROOT / "runs").glob(f"*-{name}_s{seed}"))
+            if not found:
+                raise TaskError(f"no run of {name} with seed {seed}; run `python tasks.py compare`")
+            members.append(found[-1].relative_to(ROOT).as_posix())
+        sg_ml("ensemble", *members, "--name", f"{name}_ens", log=f"ensemble-{name}.log")
+
+
 def task_smoke() -> None:
     """Run the full training pipeline on synthetic data (about a minute)."""
     sg_ml("smoke", log="smoke.log")
@@ -374,6 +387,7 @@ TASKS: dict[str, Callable[[], None]] = {
     "test-bundle": task_test_bundle,
     "poses-crop": task_poses_crop,
     "compare": task_compare,
+    "ensemble": task_ensemble,
     "openapi": task_openapi,
     "bench": task_bench,
 }

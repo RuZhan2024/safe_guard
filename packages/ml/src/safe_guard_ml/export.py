@@ -11,7 +11,7 @@ import torch
 
 from safe_guard_core.features import FeatureSpec
 from safe_guard_ml.experiment import ModelConfig
-from safe_guard_ml.model_tcn import build_model
+from safe_guard_ml.model_tcn import Ensemble, build_model
 from safe_guard_ml.release import Exported
 from safe_guard_ml.trainer import predict_logits
 
@@ -25,8 +25,17 @@ def load_network(run_dir: Path) -> tuple[torch.nn.Module, FeatureSpec]:
     """The trained network of a run, in evaluation mode on the CPU."""
     ckpt: dict[str, Any] = torch.load(run_dir / "model.pt", map_location="cpu", weights_only=True)
     spec = FeatureSpec.model_validate(ckpt["features"])
-    model = build_model(spec.n_features, ModelConfig.model_validate(ckpt["model"]))
-    model.load_state_dict(ckpt["state_dict"])
+    cfg = ModelConfig.model_validate(ckpt["model"])
+    if "members" in ckpt:  # seed ensemble (sg-ml ensemble)
+        members: list[torch.nn.Module] = []
+        for state in ckpt["members"]:
+            m = build_model(spec.n_features, cfg)
+            m.load_state_dict(state)
+            members.append(m)
+        model: torch.nn.Module = Ensemble(members)
+    else:
+        model = build_model(spec.n_features, cfg)
+        model.load_state_dict(ckpt["state_dict"])
     model.eval()
     return model, spec
 
