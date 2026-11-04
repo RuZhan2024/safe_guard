@@ -52,8 +52,12 @@ def test_export_bundle_and_promote(tmp_path: Path) -> None:
     # the runtime path reproduces the training run's clip results
     for key in ("n_detected", "correct_clips"):
         assert m.runtime_metrics["synthetic test"][key] == m.metrics["synthetic test"][key]
-    p = bundle.predictor()
-    assert 0.0 <= p(np.zeros((m.features.n_frames, m.features.n_features), np.float32)) <= 1.0
+    prob, spread = bundle.predictor()(
+        np.zeros((m.features.n_frames, m.features.n_features), np.float32)
+    )
+    assert 0.0 <= prob <= 1.0
+    assert spread == 0.0  # a single model
+    assert m.members_name is None
 
     assert not m.gates_passed  # the PLAN.md gates need CAUCAFall and replay results
     with pytest.raises(BundleError, match="gates failed"):
