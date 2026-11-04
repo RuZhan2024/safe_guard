@@ -18,7 +18,7 @@ from safe_guard_api.db import Database, migrate
 from safe_guard_api.logging_setup import configure_logging
 from safe_guard_api.notifications import Notifier, OutboxWorker, TelegramNotifier
 from safe_guard_api.pipeline import Predictor
-from safe_guard_api.routes import auth, events, sessions, system
+from safe_guard_api.routes import auth, events, replay, sessions, system
 from safe_guard_api.routes import settings as settings_routes
 from safe_guard_api.routes.sessions import finish_session
 from safe_guard_api.security import CookieSigner, RateLimiter
@@ -160,6 +160,6 @@ def create_app(
         log.exception("unhandled error on %s %s", request.method, request.url.path)
         return JSONResponse({"detail": "internal error"}, status_code=500)
 
-    for module in (system, auth, sessions, events, settings_routes):
+    for module in (system, auth, sessions, events, settings_routes, replay):
         app.include_router(module.router)
     return app

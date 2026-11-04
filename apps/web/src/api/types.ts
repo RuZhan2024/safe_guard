@@ -19,3 +19,5 @@ export type CaregiverIn = S["CaregiverIn"];
 export type CaregiverOut = S["CaregiverOut"];
 export type CaregiverPatch = S["CaregiverPatch"];
 export type TestResult = S["TestResult"];
+export type ReplayClip = S["ReplayClip"];
+export type SessionClosed = S["SessionClosed"];

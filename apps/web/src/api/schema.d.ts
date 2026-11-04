@@ -197,6 +197,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/replay-clips": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Clips */
+    get: operations["list_clips_api_replay_clips_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/replay-clips/{clip_path}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Clip */
+    get: operations["get_clip_api_replay_clips__clip_path__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/sessions": {
     parameters: {
       query?: never;
@@ -224,7 +258,10 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Close Session */
+    /**
+     * Close Session
+     * @description End a session. An alert still waiting for confirmation is raised now.
+     */
     delete: operations["close_session_api_sessions__session_id__delete"];
     options?: never;
     head?: never;
@@ -433,11 +470,38 @@ export interface components {
       /** N */
       n: number;
     };
+    /** ReplayClip */
+    ReplayClip: {
+      /** Environment */
+      environment: string | null;
+      /**
+       * Id
+       * @description Path inside the clips folder, e.g. kitchen/kitchen_back_2.mp4
+       */
+      id: string;
+      /**
+       * Label
+       * @enum {string}
+       */
+      label: "fall" | "adl" | "unknown";
+      /** Name */
+      name: string;
+      /** Url */
+      url: string;
+    };
     /**
      * ReviewStatus
      * @enum {string}
      */
     ReviewStatus: "unreviewed" | "confirmed" | "false_alarm";
+    /** SessionClosed */
+    SessionClosed: {
+      /**
+       * Event Ids
+       * @description Every fall event of the session, including one raised when it closed
+       */
+      event_ids: number[];
+    };
     /** SessionIn */
     SessionIn: {
       /**
@@ -920,6 +984,55 @@ export interface operations {
       };
     };
   };
+  list_clips_api_replay_clips_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReplayClip"][];
+        };
+      };
+    };
+  };
+  get_clip_api_replay_clips__clip_path__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        clip_path: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   create_session_api_sessions_post: {
     parameters: {
       query?: never;
@@ -965,11 +1078,13 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Successful Response */
-      204: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["SessionClosed"];
+        };
       };
       /** @description Validation Error */
       422: {

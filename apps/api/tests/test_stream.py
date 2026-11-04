@@ -158,9 +158,11 @@ def test_closing_a_session_raises_a_pending_alert(client: TestClient) -> None:
         # the stream stops right after the fall: the alert is still waiting for confirmation
         _send(ws, frames(0, 3.0, 0.5) + frames(3000, 0.5, (0.5, 0.85)) + frames(3500, 0.25, 0.85))
     assert client.get("/api/events").json()["total"] == 0
-    assert client.delete(f"/api/sessions/{sid}").status_code == 204
+    closed = client.delete(f"/api/sessions/{sid}")
+    assert closed.status_code == 200
     page = client.get("/api/events").json()
     assert page["total"] == 1
+    assert closed.json() == {"event_ids": [page["items"][0]["id"]]}
     skel = client.get(f"/api/events/{page['items'][0]['id']}/skeleton").json()
     assert skel["complete"] is False
     assert client.delete(f"/api/sessions/{sid}").status_code == 404

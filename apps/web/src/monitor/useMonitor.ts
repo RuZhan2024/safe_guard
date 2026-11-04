@@ -27,12 +27,21 @@ export interface Stats {
 
 const HISTORY_S = 60;
 
+/** How one monitoring run ended. */
+export interface RunOutcome {
+  /** Fall events of the run, including one raised when it closed. */
+  eventIds: number[];
+  error: string | null;
+}
+
 interface Run {
   source: FrameSource;
   client: StreamClient | null;
   sessionId: string | null;
   engine: PoseEngine | null;
   stopped: boolean;
+  eventIds: number[];
+  finish: (outcome: RunOutcome) => void;
 }
 
 export function useMonitor(
@@ -55,30 +64,38 @@ export function useMonitor(
     dispatch({ type: kind });
     r.source.stop();
     r.client?.close();
+    let eventIds = r.eventIds;
     try {
-      if (r.sessionId) await api.closeSession(r.sessionId);
+      if (r.sessionId) eventIds = (await api.closeSession(r.sessionId)).event_ids;
     } catch {
       // the session may already be gone (idle timeout); events are stored either way
     }
     run.current = null;
     dispatch({ type: "STOPPED" });
+    r.finish({ eventIds, error: null });
   }, []);
 
   const start = useCallback(
-    async (source: FrameSource) => {
+    async (source: FrameSource): Promise<RunOutcome> => {
       const video = videoRef.current;
-      if (!video || run.current) return;
+      if (!video || run.current) return { eventIds: [], error: "monitoring is already running" };
       dispatch({ type: "START" });
       setHistory([]);
       setEvents([]);
       setState(null);
       setWarning(null);
+      let finish: (o: RunOutcome) => void = () => undefined;
+      const outcome = new Promise<RunOutcome>((resolve) => {
+        finish = resolve;
+      });
       const r: Run = {
         source,
         client: null,
         sessionId: null,
         engine: null,
         stopped: false,
+        eventIds: [],
+        finish,
       };
       run.current = r;
       try {
@@ -128,8 +145,10 @@ export function useMonitor(
         const client = new StreamClient(wsUrl(session.stream_path), {
           onMessage: (msg) => {
             if (msg.type === "status") onStatus(msg);
-            else if (msg.type === "event") setEvents((ev) => [...ev, msg]);
-            else if (msg.type === "error") setWarning(`server: ${msg.detail}`);
+            else if (msg.type === "event") {
+              if (msg.phase === "started") r.eventIds.push(msg.event_id);
+              setEvents((ev) => [...ev, msg]);
+            } else if (msg.type === "error") setWarning(`server: ${msg.detail}`);
           },
           onConnection: (c) =>
             dispatch({ type: c === "open" ? "CONNECTION_RESTORED" : "CONNECTION_LOST" }),
@@ -137,14 +156,16 @@ export function useMonitor(
             r.stopped = true;
             r.source.stop();
             run.current = null;
-            dispatch({ type: "FAIL", message: `Monitoring stopped: ${reason}.` });
+            const message = `Monitoring stopped: ${reason}.`;
+            dispatch({ type: "FAIL", message });
+            r.finish({ eventIds: r.eventIds, error: message });
           },
         });
         await client.connect();
         r.client = client;
         if (r.stopped) {
           client.close();
-          return;
+          return await outcome;
         }
         dispatch({ type: "READY" });
         // Play only now, so no frame of a replayed file is lost while connecting.
@@ -155,8 +176,11 @@ export function useMonitor(
         r.client?.close();
         if (r.sessionId) void api.closeSession(r.sessionId).catch(() => undefined);
         run.current = null;
-        dispatch({ type: "FAIL", message: describe(e) });
+        const message = describe(e);
+        dispatch({ type: "FAIL", message });
+        r.finish({ eventIds: r.eventIds, error: message });
       }
+      return outcome;
 
       function onStatus(msg: StatusMessage) {
         setState(msg.state);

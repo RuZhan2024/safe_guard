@@ -23,6 +23,9 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./data/safeguard.sqlite3"
     model_bundle_path: Path = Path("models")
+    #: Recorded test clips offered on the Monitor page (served to logged-in users only).
+    replay_clips_dir: Path = Path("data/replay_clips")
+    replay_clips_config: Path = Path("configs/datasets/replay.yaml")
 
     cors_origins: list[str] = Field(default_factory=list[str])
     secret_key: SecretStr = SecretStr("")

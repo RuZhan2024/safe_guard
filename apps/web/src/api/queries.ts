@@ -12,6 +12,7 @@ export const keys = {
   skeleton: (id: number) => ["skeleton", id] as const,
   settings: ["settings"] as const,
   caregivers: ["caregivers"] as const,
+  replayClips: ["replay-clips"] as const,
 };
 
 export function useMe() {
@@ -59,6 +60,8 @@ export const useEvent = (id: number) =>
   useQuery({ queryKey: keys.event(id), queryFn: () => api.event(id) });
 export const useSkeleton = (id: number) =>
   useQuery({ queryKey: keys.skeleton(id), queryFn: () => api.skeleton(id), retry: false });
+export const useReplayClips = () =>
+  useQuery({ queryKey: keys.replayClips, queryFn: api.replayClips, staleTime: Infinity });
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings });
 export const useCaregivers = () => useQuery({ queryKey: keys.caregivers, queryFn: api.caregivers });
 

@@ -32,7 +32,7 @@ from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, st
 
 from safe_guard_api.deps import CurrentUser, State, user_from_cookie
 from safe_guard_api.pipeline import Output, parse_frame
-from safe_guard_api.schemas import SessionIn, SessionOut
+from safe_guard_api.schemas import SessionClosed, SessionIn, SessionOut
 from safe_guard_api.sessions import MonitorSession, TooManySessionsError
 from safe_guard_api.state import AppState
 from safe_guard_api.store import create_event, end_event, save_clip
@@ -60,12 +60,14 @@ def create_session(body: SessionIn, user: CurrentUser, state: State) -> SessionO
     )
 
 
-@router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def close_session(session_id: str, user: CurrentUser, state: State) -> None:
+@router.delete("/{session_id}")
+async def close_session(session_id: str, user: CurrentUser, state: State) -> SessionClosed:
+    """End a session. An alert still waiting for confirmation is raised now."""
     session = state.sessions.get(session_id, user.id)
     if session is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "session not found")
     await finish_session(state, session)
+    return SessionClosed(event_ids=sorted(session.event_ids.values()))
 
 
 async def finish_session(state: AppState, session: MonitorSession) -> None:

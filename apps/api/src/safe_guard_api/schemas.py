@@ -86,6 +86,12 @@ class SessionOut(BaseModel):
     stride_s: float
 
 
+class SessionClosed(BaseModel):
+    event_ids: list[int] = Field(
+        description="Every fall event of the session, including one raised when it closed"
+    )
+
+
 class EventOut(_Out):
     id: int
     session_id: str
@@ -155,6 +161,14 @@ class CaregiverOut(_Out):
     telegram_chat_id: str
     enabled: bool
     created_at: datetime
+
+
+class ReplayClip(BaseModel):
+    id: str = Field(description="Path inside the clips folder, e.g. kitchen/kitchen_back_2.mp4")
+    name: str
+    label: Literal["fall", "adl", "unknown"]
+    environment: str | None
+    url: str
 
 
 class TestResult(BaseModel):

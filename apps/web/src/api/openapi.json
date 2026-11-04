@@ -519,6 +519,52 @@
         "title": "PresetOut",
         "type": "object"
       },
+      "ReplayClip": {
+        "properties": {
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "id": {
+            "description": "Path inside the clips folder, e.g. kitchen/kitchen_back_2.mp4",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "enum": [
+              "fall",
+              "adl",
+              "unknown"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "label",
+          "environment",
+          "url"
+        ],
+        "title": "ReplayClip",
+        "type": "object"
+      },
       "ReviewStatus": {
         "enum": [
           "unreviewed",
@@ -527,6 +573,23 @@
         ],
         "title": "ReviewStatus",
         "type": "string"
+      },
+      "SessionClosed": {
+        "properties": {
+          "event_ids": {
+            "description": "Every fall event of the session, including one raised when it closed",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Event Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "event_ids"
+        ],
+        "title": "SessionClosed",
+        "type": "object"
       },
       "SessionIn": {
         "properties": {
@@ -1336,6 +1399,66 @@
         ]
       }
     },
+    "/api/replay-clips": {
+      "get": {
+        "operationId": "list_clips_api_replay_clips_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReplayClip"
+                  },
+                  "title": "Response List Clips Api Replay Clips Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Clips",
+        "tags": [
+          "replay"
+        ]
+      }
+    },
+    "/api/replay-clips/{clip_path}": {
+      "get": {
+        "operationId": "get_clip_api_replay_clips__clip_path__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clip_path",
+            "required": true,
+            "schema": {
+              "title": "Clip Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Clip",
+        "tags": [
+          "replay"
+        ]
+      }
+    },
     "/api/sessions": {
       "post": {
         "operationId": "create_session_api_sessions_post",
@@ -1379,6 +1502,7 @@
     },
     "/api/sessions/{session_id}": {
       "delete": {
+        "description": "End a session. An alert still waiting for confirmation is raised now.",
         "operationId": "close_session_api_sessions__session_id__delete",
         "parameters": [
           {
@@ -1392,7 +1516,14 @@
           }
         ],
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionClosed"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {

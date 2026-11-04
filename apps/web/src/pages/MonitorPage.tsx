@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
-import { useModel } from "../api/queries";
+import { useModel, useReplayClips } from "../api/queries";
+import type { ReplayClip } from "../api/types";
 import { StatusBadge } from "../components/StatusBadge";
 import { Timeline } from "../components/Timeline";
 import ui from "../components/ui.module.css";
 import { CameraSource, FileSource, listCameras } from "../monitor/sources";
 import { useMonitor } from "../monitor/useMonitor";
 import styles from "./MonitorPage.module.css";
+import { type ClipResult, ReplayResults } from "./ReplayResults";
 
 type Tab = "live" | "replay";
+
+const GROUP = { fall: "Falls", adl: "Everyday activities", unknown: "Other" } as const;
 
 export function MonitorPage() {
   const [tab, setTab] = useState<Tab>("live");
@@ -21,6 +25,14 @@ export function MonitorPage() {
   const [cameraId, setCameraId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [rate, setRate] = useState(1);
+  const clips = useReplayClips();
+  const [replayFrom, setReplayFrom] = useState<"recorded" | "file">("recorded");
+  const [clipId, setClipId] = useState("");
+  const [results, setResults] = useState<ClipResult[]>([]);
+  const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
+  const cancelBatch = useRef(false);
+  const recorded = clips.data ?? [];
+  const clip = recorded.find((c) => c.id === clipId) ?? recorded[0];
 
   useEffect(() => {
     listCameras()
@@ -37,9 +49,37 @@ export function MonitorPage() {
         ? m.state
         : "off";
 
+  const runClip = async (c: ReplayClip): Promise<boolean> => {
+    const outcome = await m.start(new FileSource(c.url, rate));
+    if (outcome.error) return false;
+    setResults((r) => [
+      ...r.filter((x) => x.clip.id !== c.id),
+      { clip: c, eventIds: outcome.eventIds },
+    ]);
+    return true;
+  };
+
   const start = () => {
     if (tab === "live") void m.start(new CameraSource(cameraId || undefined));
-    else if (file) void m.start(new FileSource(file, rate));
+    else if (replayFrom === "file" && file) void m.start(new FileSource(file, rate));
+    else if (replayFrom === "recorded" && clip) void runClip(clip);
+  };
+
+  const runAll = async () => {
+    cancelBatch.current = false;
+    setResults([]);
+    for (let i = 0; i < recorded.length; i += 1) {
+      if (cancelBatch.current) break;
+      setBatch({ done: i, total: recorded.length });
+      setClipId(recorded[i]!.id);
+      if (!(await runClip(recorded[i]!))) break;
+    }
+    setBatch(null);
+  };
+
+  const stop = () => {
+    cancelBatch.current = true;
+    m.stop();
   };
 
   return (
@@ -93,15 +133,53 @@ export function MonitorPage() {
         ) : (
           <>
             <label className={ui.label}>
-              Video file (stays on this computer)
-              <input
-                className={ui.input}
-                type="file"
-                accept="video/*"
+              Video
+              <select
+                className={ui.select}
+                value={replayFrom}
+                onChange={(e) => setReplayFrom(e.target.value as "recorded" | "file")}
                 disabled={m.active}
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              />
+              >
+                <option value="recorded">Recorded test clips</option>
+                <option value="file">A file on this computer</option>
+              </select>
             </label>
+            {replayFrom === "recorded" ? (
+              <label className={ui.label}>
+                Clip
+                <select
+                  className={ui.select}
+                  value={clip?.id ?? ""}
+                  onChange={(e) => setClipId(e.target.value)}
+                  disabled={m.active || !recorded.length}
+                >
+                  {!recorded.length && <option value="">No recorded clips on the server</option>}
+                  {(["fall", "adl", "unknown"] as const).map((label) => {
+                    const group = recorded.filter((c) => c.label === label);
+                    return group.length ? (
+                      <optgroup key={label} label={GROUP[label]}>
+                        {group.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null;
+                  })}
+                </select>
+              </label>
+            ) : (
+              <label className={ui.label}>
+                Video file (stays on this computer)
+                <input
+                  className={ui.input}
+                  type="file"
+                  accept="video/*"
+                  disabled={m.active}
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+            )}
             <label className={ui.label}>
               Speed
               <select
@@ -119,22 +197,29 @@ export function MonitorPage() {
         )}
         <div style={{ alignSelf: "flex-end" }} className={ui.row}>
           {!m.active ? (
-            <button
-              type="button"
-              className={`${ui.button} ${ui.primary}`}
-              onClick={start}
-              disabled={tab === "replay" && !file}
-            >
-              Start monitoring
-            </button>
+            <>
+              <button
+                type="button"
+                className={`${ui.button} ${ui.primary}`}
+                onClick={start}
+                disabled={tab === "replay" && (replayFrom === "file" ? !file : !clip)}
+              >
+                Start monitoring
+              </button>
+              {tab === "replay" && replayFrom === "recorded" && recorded.length > 1 && (
+                <button type="button" className={ui.button} onClick={() => void runAll()}>
+                  Run all {recorded.length} clips
+                </button>
+              )}
+            </>
           ) : (
             <button
               type="button"
               className={ui.button}
-              onClick={m.stop}
+              onClick={stop}
               disabled={m.phase.phase === "stopping"}
             >
-              {m.phase.phase === "stopping" ? "Stopping…" : "Stop"}
+              {m.phase.phase === "stopping" ? "Stopping…" : batch ? "Stop all" : "Stop"}
             </button>
           )}
         </div>
@@ -159,6 +244,17 @@ export function MonitorPage() {
         </p>
       )}
       {m.warning && <p className={ui.muted}>{m.warning}</p>}
+      {tab === "replay" && replayFrom === "recorded" && clip && (
+        <p className={ui.muted} style={{ margin: 0 }}>
+          {batch ? `Clip ${batch.done + 1} of ${batch.total}: ` : ""}
+          <strong>{clip.name}</strong>, expected:{" "}
+          {clip.label === "fall"
+            ? "a fall"
+            : clip.label === "adl"
+              ? "no fall (everyday activity)"
+              : "unknown"}
+        </p>
+      )}
 
       <div className={styles.layout}>
         <div className={styles.stage}>
@@ -211,6 +307,7 @@ export function MonitorPage() {
           </section>
         </aside>
       </div>
+      {results.length > 0 && <ReplayResults results={results} running={batch !== null} />}
       {model.data && (
         <section className={ui.card}>
           <Timeline
