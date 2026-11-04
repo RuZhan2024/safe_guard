@@ -90,6 +90,26 @@ ranks `mixed_tcn` higher (19/24 against 15/24). Replay was not used for the choi
 tie-break and the replay ranking point the same way, so this choice is not fully
 independent of replay.
 
+## Body-centred features (v2's design), 2026-11-04
+
+Positions and velocities relative to each frame's own hip centre (`center: frame`), with and
+without the hip centre's own velocity as extra channels. Same data, model and seed as
+`mixed_tcn`; chosen or rejected on validation only.
+
+| Experiment | Val AP | Val falls | Val ADL clips with alert | CAUCAFall test falls | LE2i test falls | Replay (for information) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `mixed_tcn` (locked) | 0.943 | 29/29 | 1/17 | 10/10 | 15/19 | 19/24 |
+| `mixed_tcn_inframe` | 0.957 | 29/29 | 1/17 | 10/10 | 15/19 | 15/24 |
+| `mixed_tcn_body` | 0.956 | 29/29 | 1/17 | 8/10 | 15/19 | 18/24 |
+| `mixed_tcn_body_root` | 0.954 | 29/29 | 0/17 | 9/10 | 16/19 | 16/24 |
+
+Decision: **not adopted.** On validation all four are within one clip and 0.015 AP of each
+other, which is inside single-seed noise, so there is no evidence that body-centred features
+are better; the locked model stays. They also did not change the replay picture: the
+body-centred model caught one more fall away from the camera (`corridor_side_1`) but missed
+another (`kitchen_back_1`) and raised two false alerts. Telling these variants apart would
+need several seeds per variant.
+
 ## All runs of 2026-11-03 (balanced preset)
 
 Replay is "clips correct / 24". Rounds after the first baselines (runs `20261103-2131*`):
