@@ -245,14 +245,18 @@ def runtime_evaluate(
     spec: FeatureSpec,
     policy: PolicyConfig,
     match: MatchConfig,
+    transform: Callable[[PoseSequence], PoseSequence] | None = None,
 ) -> tuple[Metrics, list[dict[str, Any]]]:
-    """Clip-level results of every set through the runtime path, and one row per clip."""
+    """Clip-level results of every set through the runtime path, and one row per clip.
+    ``transform`` changes each pose sequence first (e.g. drops frames)."""
     metrics: Metrics = {}
     rows: list[dict[str, Any]] = []
     for set_name, clips in clips_by_set.items():
         results: list[ClipResult] = []
         for clip in clips:
             seq = PoseSequence.load(poses_dir / f"{clip.clip_id}.npz")
+            if transform is not None:
+                seq = transform(seq)
             events = stream_clip(seq, predict, spec, policy, clip.width / clip.height).events
             r = evaluate_clip(clip, events, match)
             results.append(r)

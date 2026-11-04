@@ -324,6 +324,33 @@ def task_ensemble() -> None:
         sg_ml("ensemble", *members, "--name", f"{name}_ens", log=f"ensemble-{name}.log")
 
 
+def _newest_bundle() -> str:
+    """The promoted bundle the API would load (newest ``created_utc``)."""
+    found: list[tuple[str, Path]] = []
+    for manifest in (ROOT / "models").glob("*/bundle.yaml"):
+        for line in manifest.read_text(encoding="utf-8").splitlines():
+            if line.startswith("created_utc:"):
+                found.append((line.split(":", 1)[1].strip().strip("'\""), manifest.parent))
+                break
+    if not found:
+        raise TaskError("no promoted bundle in models/")
+    return max(found)[1].relative_to(ROOT).as_posix()
+
+
+def task_fps() -> None:
+    """How the promoted model copes with slow pose estimation: public validation and test
+    clips at every frame, 15, 10, 7.5 and 5 frames/s (or a bundle: `fps models/<name>`)."""
+    bundle = EXTRA[0] if EXTRA else _newest_bundle()
+    sg_ml("fps-check", bundle, log="fps-check.log")
+
+
+def task_sg_ml() -> None:
+    """Run any sg-ml command without uv on PATH, e.g. `python tasks.py sg-ml export runs/<id>`."""
+    if not EXTRA:
+        raise TaskError("give the sg-ml command, e.g. `python tasks.py sg-ml --help`")
+    run([*_uv(), "run", "sg-ml", *EXTRA])
+
+
 def task_smoke() -> None:
     """Run the full training pipeline on synthetic data (about a minute)."""
     sg_ml("smoke", log="smoke.log")
@@ -390,6 +417,8 @@ TASKS: dict[str, Callable[[], None]] = {
     "ensemble": task_ensemble,
     "openapi": task_openapi,
     "bench": task_bench,
+    "fps": task_fps,
+    "sg-ml": task_sg_ml,
 }
 
 
@@ -405,7 +434,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("task", choices=sorted(TASKS), metavar="task")
     parser.add_argument("--dry-run", action="store_true", help="print commands without running")
     parser.add_argument("extra", nargs="*", help="arguments for the task (see its help)")
-    args = parser.parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "sg-ml" in argv:  # pass everything after it to sg-ml unchanged (options included)
+        i = argv.index("sg-ml")
+        args = parser.parse_args(argv[: i + 1])
+        args.extra = argv[i + 1 :]
+    else:
+        args = parser.parse_args(argv)
     DRY_RUN = args.dry_run
     EXTRA[:] = args.extra
     try:

@@ -495,6 +495,49 @@ def export_cmd(
     )
 
 
+@app.command("fps-check")
+def fps_check_cmd(
+    bundle: Annotated[Path, typer.Argument(help="Bundle folder, e.g. models/<name>.")],
+    rate: Annotated[
+        list[float] | None,
+        typer.Option("--fps", help="Frame rates to test; 0 = every recorded frame."),
+    ] = None,
+    dataset: Annotated[
+        list[str] | None, typer.Option("--dataset", help="Datasets (default: caucafall, le2i).")
+    ] = None,
+    out: Annotated[Path, typer.Option(help="Markdown report.")] = Path("data/logs/fps_check.md"),
+    data_dir: DataDir = Path("data"),
+    configs_dir: ConfigsDir = Path("configs"),
+) -> None:
+    """Clip-level results of a bundle when the pose engine runs at a lower frame rate
+    (validation and test splits of the public datasets, through the runtime path)."""
+    from safe_guard_core.bundle import ModelBundle
+    from safe_guard_ml.fps_check import (
+        DEFAULT_DATASETS,
+        DEFAULT_RATES,
+        clip_sets,
+        fps_check,
+        render,
+    )
+    from safe_guard_ml.index import ClipIndex
+    from safe_guard_ml.pose import PoseConfig
+
+    if "replay" in (dataset or []):
+        raise typer.BadParameter("the replay clips are a test set; use the public datasets")
+    b = ModelBundle.load(bundle)
+    pose_id = PoseConfig.load(configs_dir / "pose.yaml").model_id
+    index = ClipIndex.read_jsonl(data_dir / "index" / "clips.jsonl")
+    sets = clip_sets(index, dataset or DEFAULT_DATASETS)
+    results = fps_check(
+        b, sets, data_dir / "poses" / pose_id, rate or DEFAULT_RATES, log=typer.echo
+    )
+    text = render(results, f"Frame-rate check: {b.manifest.name} {b.manifest.version}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8", newline="\n")
+    typer.echo(text)
+    typer.echo(f"written: {out}")
+
+
 @app.command("validate-bundle")
 def validate_bundle(
     bundle: Annotated[Path, typer.Argument(help="Bundle folder.")],
