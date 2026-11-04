@@ -1,0 +1,12 @@
+# As mixed_tcn, with body-centred features (as in v2): positions and velocities relative to
+# each frame's own hip centre, so moving through the picture is invisible and only the
+# body's shape and its change count.
+name: mixed_tcn_body
+seed: 42
+description: mixed_tcn with per-frame hip-centred (body-centred) features.
+data:
+  train: [caucafall, le2i]
+  val: [caucafall, le2i]
+  test: [caucafall, le2i, replay]
+features:
+  center: frame

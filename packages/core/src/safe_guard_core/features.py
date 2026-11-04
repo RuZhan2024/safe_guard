@@ -16,9 +16,14 @@ Steps:
 1. **Resample** the usable frames onto a fixed grid of ``rate_hz`` ending at ``end_ms``.
    Gaps up to ``max_gap_s`` between detections are linearly interpolated; after the last
    detection the pose is held for up to ``hold_s``. Other grid points are marked invalid.
-2. **Normalise** the window: subtract the median hip centre and divide by the median torso
-   length over the valid frames. This removes position and camera distance but keeps the
-   motion *within* the window (a fall still shows as a large drop of the hips).
+2. **Normalise** the window: divide by the median torso length over the valid frames
+   (camera distance), and subtract a hip centre. With ``center="window"`` that is the
+   median hip centre of the window, which keeps the motion of the whole body within the
+   window (a fall shows as a large drop of the hips). With ``center="frame"`` it is each
+   frame's own hip centre, so positions and velocities describe the body's *shape* and
+   how it changes, and moving through the picture (walking towards a high camera, for
+   example) is invisible; ``root_velocity`` then adds the hip centre's own velocity back
+   as two separate channels. Body-centred features are what v2 used.
 3. **Featurise** each frame: positions and velocities of a 13-joint body subset, joint
    visibility, torso orientation, and a valid-frame flag.
 
@@ -84,6 +89,8 @@ class FeatureSpec(BaseModel):
     min_core_visibility: float = Field(default=0.0, ge=0, le=1)
     edge_margin: float = Field(default=0.01, ge=0, lt=0.5)
     min_valid_fraction: float = Field(default=0.5, ge=0, le=1)
+    center: Literal["window", "frame"] = "window"
+    root_velocity: bool = False
 
     @property
     def n_frames(self) -> int:
@@ -93,7 +100,8 @@ class FeatureSpec(BaseModel):
     @property
     def n_features(self) -> int:
         j = len(self.joints)
-        return 2 * j + 2 * j + j + 2 + 1  # pos, vel, visibility, torso sin/cos, valid
+        root = 2 if self.root_velocity else 0
+        return 2 * j + 2 * j + j + 2 + root + 1  # pos, vel, vis, torso sin/cos, [root], valid
 
     def feature_names(self) -> list[str]:
         names: list[str] = []
@@ -102,7 +110,10 @@ class FeatureSpec(BaseModel):
         for kind in ("x", "y"):
             names += [f"vel_{kind}_{j}" for j in self.joints]
         names += [f"vis_{j}" for j in self.joints]
-        return [*names, "torso_sin", "torso_cos", "valid"]
+        names += ["torso_sin", "torso_cos"]
+        if self.root_velocity:
+            names += ["root_vel_x", "root_vel_y"]
+        return [*names, "valid"]
 
 
 @dataclass(frozen=True)
@@ -184,25 +195,30 @@ def featurize(win: Window, spec: FeatureSpec) -> FloatArray:
     hip = _mid(win.xy, L.LEFT_HIP, L.RIGHT_HIP)
     shoulder = _mid(win.xy, L.LEFT_SHOULDER, L.RIGHT_SHOULDER)
     v = win.valid
-    center = np.median(hip[v], axis=0)
     torso = np.linalg.norm(shoulder - hip, axis=1)
     scale = float(max(np.median(torso[v]), MIN_SCALE))
+    rate = np.float32(spec.rate_hz)
+    both = v[1:] & v[:-1]
 
     joints = list(spec.joints)
-    pos = (win.xy[:, joints] - center) / np.float32(scale)  # [T, J, 2]
+    if spec.center == "frame":
+        pos = (win.xy[:, joints] - hip[:, None, :]) / np.float32(scale)  # [T, J, 2]
+    else:
+        pos = (win.xy[:, joints] - np.median(hip[v], axis=0)) / np.float32(scale)
     vel = np.zeros_like(pos)
-    both = v[1:] & v[:-1]
-    vel[1:][both] = (pos[1:][both] - pos[:-1][both]) * np.float32(spec.rate_hz)
+    vel[1:][both] = (pos[1:][both] - pos[:-1][both]) * rate
     up = shoulder - hip
     norm = np.maximum(np.linalg.norm(up, axis=1, keepdims=True), MIN_SCALE)
     unit = up / norm  # image y points down: an upright person has unit ~ (0, -1)
 
-    j = len(joints)
     cols = [pos[:, :, 0], pos[:, :, 1], vel[:, :, 0], vel[:, :, 1], win.vis[:, joints]]
-    feats = np.concatenate(
-        [*cols, unit[:, 0:1], -unit[:, 1:2], v[:, None].astype(np.float32)], axis=1
-    )
-    if feats.shape[1] != 5 * j + 3:  # pragma: no cover - guards FeatureSpec.n_features
+    cols += [unit[:, 0:1], -unit[:, 1:2]]
+    if spec.root_velocity:
+        root = np.zeros((n, 2), dtype=np.float32)
+        root[1:][both] = (hip[1:][both] - hip[:-1][both]) / np.float32(scale) * rate
+        cols.append(root)
+    feats = np.concatenate([*cols, v[:, None].astype(np.float32)], axis=1)
+    if feats.shape[1] != spec.n_features:  # pragma: no cover - guards FeatureSpec.n_features
         raise AssertionError("feature layout does not match FeatureSpec.n_features")
     out[v] = feats[v]
     return out

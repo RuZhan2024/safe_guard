@@ -257,14 +257,28 @@ def task_poses() -> None:
     print(f"\nPoses done. Logs are in {LOGS}.")
 
 
-EXPERIMENTS = ("caucafall_tcn", "mix25_tcn", "le2i_tcn", "mixed_tcn", "mixed_tcn_inframe")
+EXPERIMENTS = (
+    "caucafall_tcn",
+    "mix25_tcn",
+    "le2i_tcn",
+    "mixed_tcn",
+    "mixed_tcn_inframe",
+    "mixed_tcn_body",
+    "mixed_tcn_body_root",
+)
+EXTRA: list[str] = []  # extra command-line arguments (e.g. experiment names for `train`)
 
 
 def task_train() -> None:
-    """Update the index and poses, then train and evaluate the baseline experiments."""
+    """Update the index and poses, then train the experiments (all, or those named after
+    `train`, e.g. `python tasks.py train mixed_tcn_body`)."""
+    names = EXTRA or list(EXPERIMENTS)
+    unknown = [n for n in names if not (ROOT / "configs" / "experiments" / f"{n}.yaml").is_file()]
+    if unknown:
+        raise TaskError(f"no experiment config for: {', '.join(unknown)}")
     sg_ml("ingest", log="ingest.log")
     sg_ml("extract-poses", log="extract.log")  # only new or changed clips are processed
-    for name in EXPERIMENTS:
+    for name in names:
         sg_ml("train", f"configs/experiments/{name}.yaml", log=f"train-{name}.log")
     print(f"\nTraining done. Reports are in runs/*/report.md; logs in {LOGS}.")
 
@@ -346,8 +360,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("task", choices=sorted(TASKS), metavar="task")
     parser.add_argument("--dry-run", action="store_true", help="print commands without running")
+    parser.add_argument("extra", nargs="*", help="arguments for the task (see its help)")
     args = parser.parse_args(argv)
     DRY_RUN = args.dry_run
+    EXTRA[:] = args.extra
     try:
         TASKS[args.task]()
     except TaskError as exc:

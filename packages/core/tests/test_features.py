@@ -131,3 +131,44 @@ def test_body_cut_off_by_the_frame_is_not_usable() -> None:
     late = window_features(cut, 1400, gated, 1.0)  # only frames 5-7 usable, then held 0.15 s
     assert scorable(early, gated)
     assert not scorable(late, gated)
+
+
+BODY = SPEC.model_copy(update={"center": "frame"})
+BODY_ROOT = SPEC.model_copy(update={"center": "frame", "root_velocity": True})
+
+
+def test_body_centred_features_ignore_moving_through_the_picture() -> None:
+    """A whole body sliding down the image (walking towards a high camera) is a fall-like
+    hip drop in window-centred features, and nothing at all in body-centred ones."""
+    seq = standing(30, drop_from=15)
+    names = BODY.feature_names()
+    f = window_features(seq, 2500, BODY, 1.0)
+    vel = [names.index(n) for n in names if n.startswith("vel_")]
+    pos = [names.index(n) for n in names if n.startswith("pos_")]
+    assert np.abs(f[:, vel]).max() < 1e-4
+    still = window_features(seq, 1400, BODY, 1.0)
+    np.testing.assert_allclose(f[:, pos], still[:, pos], atol=1e-5)  # same shape throughout
+    assert f[0, names.index(f"pos_y_{L.LEFT_HIP}")] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_root_velocity_keeps_the_body_movement_separately() -> None:
+    seq = standing(30, drop_from=15)
+    names = BODY_ROOT.feature_names()
+    assert BODY_ROOT.n_features == SPEC.n_features + 2 == len(names)
+    assert names[-3:] == ["root_vel_x", "root_vel_y", "valid"]
+    f = window_features(seq, 2500, BODY_ROOT, 1.0)
+    assert (f[1:, names.index("root_vel_y")] > 0).all()  # moving down the image
+    assert np.abs(f[:, names.index("root_vel_x")]).max() < 1e-4
+
+
+def test_body_centred_features_see_a_change_of_posture() -> None:
+    seq = standing(30)
+    lying = seq.landmarks.copy()
+    lying[15:, L.LEFT_SHOULDER, :2] = (0.25, 0.53)  # torso turns horizontal
+    lying[15:, L.RIGHT_SHOULDER, :2] = (0.25, 0.57)
+    turned = PoseSequence(seq.t_ms, lying, seq.visibility, seq.presence)
+    names = BODY.feature_names()
+    f = window_features(turned, 1900, BODY, 1.0)
+    sx = f[:, names.index(f"pos_x_{L.LEFT_SHOULDER}")]
+    assert sx[-1] < sx[0] - 0.5
+    assert f[-1, names.index("torso_cos")] < 0.3  # no longer upright

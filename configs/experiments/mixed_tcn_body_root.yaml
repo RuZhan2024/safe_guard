@@ -1,0 +1,12 @@
+# As mixed_tcn_body, plus the hip centre's own velocity as two separate channels, so the
+# model can still use how the whole body moves, but apart from its shape.
+name: mixed_tcn_body_root
+seed: 42
+description: mixed_tcn with body-centred features plus root (hip centre) velocity.
+data:
+  train: [caucafall, le2i]
+  val: [caucafall, le2i]
+  test: [caucafall, le2i, replay]
+features:
+  center: frame
+  root_velocity: true
