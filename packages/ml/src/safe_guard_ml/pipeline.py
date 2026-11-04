@@ -79,7 +79,17 @@ def run_experiment(
 
     index = ClipIndex.read_jsonl(index_file)
     spec, rule = cfg.features, cfg.labels
-    train_set = WindowSet(_select(index, cfg.data.train, "train"), poses_dir, spec, rule)
+    train_clips = _select(index, cfg.data.train, "train")
+    train_set = WindowSet(train_clips, poses_dir, spec, rule)
+    if "crop" in cfg.data.train_views:
+        crop_dir = poses_dir.with_name(poses_dir.name + "-crop")
+        if not crop_dir.is_dir():
+            raise FileNotFoundError(
+                f"no crop poses in {crop_dir}; run `sg-ml extract-poses --crop`"
+            )
+        crop_set = WindowSet(train_clips, crop_dir, spec, rule)
+        log(f"crop view: {len(crop_set)} extra training windows from {crop_dir}")
+        train_set.extend(crop_set)
     for dataset, limit in cfg.data.limits.items():
         n_keep = round(limit.fraction * train_set.count(limit.relative_to))
         before = train_set.count(dataset)

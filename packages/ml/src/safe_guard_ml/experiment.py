@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import platform
 import subprocess
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -36,6 +37,12 @@ class DataSelection(_Cfg):
     val: list[str] = Field(description="Datasets whose val split is used for model selection")
     test: list[str] = Field(description="Datasets whose test split is evaluated (one row each)")
     limits: dict[str, SourceLimit] = Field(default_factory=dict[str, SourceLimit])
+    train_views: list[Literal["full", "crop"]] = Field(
+        default_factory=lambda: ["full"],
+        description="Pose views for training; full-frame poses are always used. 'crop' adds "
+        "poses from the datasets' person-box crops (sg-ml extract-poses --crop). Validation "
+        "and test always use full-frame poses, as the product does.",
+    )
 
 
 class LabelRule(_Cfg):
@@ -138,10 +145,15 @@ def git_revision(repo: Path) -> str:
 
 
 def new_run_dir(runs_dir: Path, name: str) -> Path:
-    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-    path = runs_dir / f"{stamp}-{name}"
-    path.mkdir(parents=True, exist_ok=False)
-    return path
+    """``<runs_dir>/<UTC timestamp>-<name>``; waits a second if that name is taken."""
+    while True:
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+        path = runs_dir / f"{stamp}-{name}"
+        try:
+            path.mkdir(parents=True, exist_ok=False)
+            return path
+        except FileExistsError:
+            time.sleep(1.0)
 
 
 def write_run_meta(run_dir: Path, cfg: ExperimentConfig, extra: dict[str, Any]) -> None:

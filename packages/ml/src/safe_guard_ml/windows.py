@@ -108,6 +108,19 @@ class WindowSet:
     def __len__(self) -> int:
         return len(self.samples)
 
+    def extend(self, other: WindowSet) -> None:
+        """Append another set's clips and windows (e.g. a second pose view of the same
+        clips for training). Both sets must use the same feature spec."""
+        if other.spec != self.spec:
+            raise ValueError("cannot combine window sets with different feature specs")
+        offset = len(self.clips)
+        self.clips += other.clips
+        self.sequences += other.sequences
+        self.samples += [replace(s, clip=s.clip + offset) for s in other.samples]
+        self.scorable = np.concatenate([self.scorable, other.scorable])
+        self.left_view = np.concatenate([self.left_view, other.left_view])
+        self._cache = None
+
     @property
     def labels(self) -> npt.NDArray[np.float32]:
         return np.array([s.label for s in self.samples], dtype=np.float32)

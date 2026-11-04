@@ -3,6 +3,13 @@
 Each clip becomes ``<poses_dir>/<clip_id>.npz`` (a :class:`PoseSequence`). A file is
 reused when its recorded video hash and pose-model hash match, so the command is
 resumable and only redoes work when an input changed.
+
+**Crop view** (``crop=True``, as v2's c2_bbox): each frame is first cut to the dataset's
+person box (enlarged by ``CROP_MARGIN``), which gives the pose model a larger, clearer
+person; landmarks are mapped back to full-frame coordinates, so the result has the same
+format as a full-frame extraction. Boxes exist only in the datasets, not in the product,
+so crop poses are used as an additional *training* view only (never for validation, test
+or the replay clips).
 """
 
 from __future__ import annotations
@@ -21,6 +28,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from safe_guard_core.poses import NUM_LANDMARKS, PoseSequence
+from safe_guard_ml.boxes import Box, person_boxes
 from safe_guard_ml.index import Clip
 from safe_guard_ml.pose import LandmarkerOptions, sha256_file
 
@@ -95,15 +103,75 @@ def iter_frames(video: Path) -> Iterator[tuple[int, np.ndarray]]:
         cap.release()
 
 
-def extract_video(video: Path, landmarker: Landmarker, meta: dict[str, Any]) -> PoseSequence:
+#: Each side of a person box is extended by this fraction of the box size before cropping.
+CROP_MARGIN = 0.25
+#: Crops are at least this fraction of the frame's width and height.
+CROP_MIN = 0.2
+#: A frame without a box uses the nearest box up to this many frames away.
+CROP_HOLD = 10
+
+
+def crop_regions(boxes: dict[int, Box], n_frames: int) -> list[Box | None]:
+    """Crop region per frame (normalised x1, y1, x2, y2), or None to use the full frame.
+
+    Boxes are enlarged by ``CROP_MARGIN``, given a minimum size, and averaged over five
+    frames so the crop does not jitter (the pose model tracks across frames)."""
+    if not boxes:
+        return [None] * n_frames
+    keys = np.array(sorted(boxes))
+    raw: list[Box | None] = []
+    for i in range(n_frames):
+        j = int(np.argmin(np.abs(keys - i)))
+        raw.append(boxes[int(keys[j])] if abs(int(keys[j]) - i) <= CROP_HOLD else None)
+    out: list[Box | None] = []
+    for i in range(n_frames):
+        near = [b for b in raw[max(0, i - 2) : i + 3] if b is not None]
+        if raw[i] is None or not near:
+            out.append(None)
+            continue
+        x1, y1, x2, y2 = (float(np.mean([b[k] for b in near])) for k in range(4))
+        w, h = x2 - x1, y2 - y1
+        w2 = max(w * (1 + 2 * CROP_MARGIN), CROP_MIN) / 2
+        h2 = max(h * (1 + 2 * CROP_MARGIN), CROP_MIN) / 2
+        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        out.append((max(0.0, cx - w2), max(0.0, cy - h2), min(1.0, cx + w2), min(1.0, cy + h2)))
+    return out
+
+
+def detect_in_region(
+    landmarker: Landmarker, rgb: np.ndarray, t_ms: int, region: Box | None
+) -> FramePose | None:
+    """Detect in a crop of the frame and map the landmarks back to full-frame coordinates."""
+    if region is None:
+        return landmarker.detect(rgb, t_ms)
+    h, w = rgb.shape[:2]
+    x0, y0 = int(region[0] * w), int(region[1] * h)
+    x1, y1 = max(x0 + 2, int(np.ceil(region[2] * w))), max(y0 + 2, int(np.ceil(region[3] * h)))
+    pose = landmarker.detect(rgb[y0:y1, x0:x1], t_ms)
+    if pose is None:
+        return None
+    lm = pose.landmarks.copy()
+    lm[:, 0] = (x0 + lm[:, 0] * (x1 - x0)) / w
+    lm[:, 1] = (y0 + lm[:, 1] * (y1 - y0)) / h
+    lm[:, 2] = lm[:, 2] * (x1 - x0) / w  # z is in units of the image width
+    return FramePose(landmarks=lm, visibility=pose.visibility)
+
+
+def extract_video(
+    video: Path,
+    landmarker: Landmarker,
+    meta: dict[str, Any],
+    regions: Sequence[Box | None] | None = None,
+) -> PoseSequence:
     t_list: list[int] = []
     lms: list[np.ndarray] = []
     vis: list[np.ndarray] = []
     pres: list[float] = []
     nan = np.full((NUM_LANDMARKS, 3), np.nan, dtype=np.float32)
     zero = np.zeros((NUM_LANDMARKS,), dtype=np.float32)
-    for t_ms, rgb in iter_frames(video):
-        pose = landmarker.detect(rgb, t_ms)
+    for i, (t_ms, rgb) in enumerate(iter_frames(video)):
+        region = regions[i] if regions is not None and i < len(regions) else None
+        pose = detect_in_region(landmarker, rgb, t_ms, region)
         t_list.append(t_ms)
         lms.append(pose.landmarks if pose else nan)
         vis.append(pose.visibility if pose else zero)
@@ -155,6 +223,7 @@ def extract_one(
     factory: LandmarkerFactory,
     *,
     force: bool = False,
+    crop: bool = False,
 ) -> ExtractResult:
     started = time.perf_counter()
     video = data_dir / clip.video
@@ -171,10 +240,18 @@ def extract_one(
             "width": clip.width,
             "height": clip.height,
         }
+        regions = None
+        if crop:
+            boxes = person_boxes(clip, data_dir)
+            regions = crop_regions(boxes, clip.n_frames)
+            meta["crop"] = {
+                "margin": CROP_MARGIN,
+                "frames_cropped": sum(r is not None for r in regions),
+            }
         # A fresh landmarker per video: VIDEO mode tracks across frames and needs
         # monotonically increasing timestamps within one stream.
         with factory() as lm:
-            seq = extract_video(video, lm, meta)
+            seq = extract_video(video, lm, meta, regions)
         seq.save(out)
         return ExtractResult(
             clip.clip_id, "extracted", len(seq), seq.detection_rate, time.perf_counter() - started
@@ -192,13 +269,13 @@ def _init_worker(model_path: str, options_json: str) -> None:
     _WORKER["options"] = LandmarkerOptions.model_validate_json(options_json)
 
 
-def _worker_extract(args: tuple[Clip, Path, Path, str, bool]) -> ExtractResult:
-    clip, data_dir, poses_dir, model_sha, force = args
+def _worker_extract(args: tuple[Clip, Path, Path, str, bool, bool]) -> ExtractResult:
+    clip, data_dir, poses_dir, model_sha, force, crop = args
 
     def factory() -> MediaPipeLandmarker:
         return MediaPipeLandmarker(_WORKER["model_path"], _WORKER["options"])
 
-    return extract_one(clip, data_dir, poses_dir, model_sha, factory, force=force)
+    return extract_one(clip, data_dir, poses_dir, model_sha, factory, force=force, crop=crop)
 
 
 def extract_many(
@@ -211,13 +288,14 @@ def extract_many(
     options: LandmarkerOptions,
     workers: int | None = None,
     force: bool = False,
+    crop: bool = False,
     on_result: Callable[[ExtractResult], None] | None = None,
 ) -> list[ExtractResult]:
     """Extract poses for ``clips`` in parallel processes; failures are logged to
     ``<poses_dir>/failures.jsonl`` and do not stop the batch."""
     n_workers = workers or max(1, (os.cpu_count() or 2) - 1)
     results: list[ExtractResult] = []
-    jobs = [(c, data_dir, poses_dir, model_sha, force) for c in clips]
+    jobs = [(c, data_dir, poses_dir, model_sha, force, crop) for c in clips]
     with ProcessPoolExecutor(
         max_workers=n_workers,
         initializer=_init_worker,

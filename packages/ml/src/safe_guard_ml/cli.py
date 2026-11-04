@@ -19,6 +19,9 @@ from safe_guard_core.bundle import PoseModelRef
 
 app = typer.Typer(help="Safe Guard ML pipeline.", no_args_is_help=True, add_completion=False)
 
+#: Datasets with per-frame person boxes (crop view, M2 follow-up).
+CROP_DATASETS = ("caucafall", "le2i")
+
 DataDir = Annotated[Path, typer.Option("--data-dir", help="Data directory (git-ignored).")]
 ConfigsDir = Annotated[Path, typer.Option("--configs-dir", help="Configs directory.")]
 DatasetOpt = Annotated[
@@ -129,6 +132,13 @@ def extract_poses(
     limit: Annotated[
         int | None, typer.Option(help="Only the first N clips (for a trial run).")
     ] = None,
+    crop: Annotated[
+        bool,
+        typer.Option(
+            help="Crop each frame to the dataset's person box first (training view only; "
+            "datasets with boxes: caucafall, le2i). Writes to data/poses/<model>-crop."
+        ),
+    ] = False,
     data_dir: DataDir = Path("data"),
     configs_dir: ConfigsDir = Path("configs"),
 ) -> None:
@@ -140,8 +150,11 @@ def extract_poses(
     model_path, sha = fetch_pose_model(configs_dir / "pose.yaml", data_dir)
     cfg = PoseConfig.load(configs_dir / "pose.yaml")
     index = ClipIndex.read_jsonl(data_dir / "index" / "clips.jsonl")
-    clips = [c for c in index if not dataset or c.dataset in dataset][:limit]
-    poses_dir = data_dir / "poses" / cfg.model_id
+    clips = [c for c in index if not dataset or c.dataset in dataset]
+    if crop:
+        clips = [c for c in clips if c.dataset in CROP_DATASETS]
+    clips = clips[:limit]
+    poses_dir = data_dir / "poses" / (cfg.model_id + ("-crop" if crop else ""))
     done = 0
 
     def progress(r: ExtractResult) -> None:
@@ -164,6 +177,7 @@ def extract_poses(
         options=cfg.landmarker,
         workers=workers,
         force=force,
+        crop=crop,
         on_result=progress,
     )
     counts = Counter(r.status for r in results)
@@ -305,6 +319,9 @@ def train(
         Path, typer.Argument(help="Experiment config, e.g. configs/experiments/mixed_tcn.yaml")
     ],
     epochs: Annotated[int | None, typer.Option(help="Override the number of epochs.")] = None,
+    seed: Annotated[
+        int | None, typer.Option(help="Override the seed; the run is named <experiment>_s<seed>.")
+    ] = None,
     runs_dir: Annotated[Path, typer.Option(help="Where run folders are created.")] = Path("runs"),
     data_dir: DataDir = Path("data"),
     configs_dir: ConfigsDir = Path("configs"),
@@ -317,6 +334,8 @@ def train(
     cfg = ExperimentConfig.load(config)
     if epochs is not None:
         cfg = cfg.model_copy(update={"train": cfg.train.model_copy(update={"epochs": epochs})})
+    if seed is not None:
+        cfg = cfg.model_copy(update={"seed": seed, "name": f"{cfg.name}_s{seed}"})
     pose_id = PoseConfig.load(configs_dir / "pose.yaml").model_id
     run_dir = run_experiment(
         cfg,
@@ -365,6 +384,23 @@ def make_fixture(
         out_dir / "poses", out_dir / "index" / "clips.jsonl", n_per_class=per_class, seed=seed
     )
     typer.echo(f"wrote {len(idx)} synthetic clips to {out_dir}")
+
+
+@app.command("compare-runs")
+def compare_runs(
+    experiments: Annotated[list[str], typer.Argument(help="Experiment names, e.g. mixed_tcn.")],
+    runs_dir: Annotated[Path, typer.Option(help="Run folders.")] = Path("runs"),
+    out: Annotated[Path, typer.Option(help="Markdown report.")] = Path("data/logs/compare.md"),
+) -> None:
+    """Compare experiments over seeds (runs named <experiment>_s<seed>): mean and spread."""
+    from safe_guard_ml.compare_runs import collect, render
+
+    groups = collect(runs_dir, experiments)
+    text = render(groups)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8", newline="\n")
+    typer.echo(text)
+    typer.echo(f"written to {out}")
 
 
 # --------------------------------------------------------------------------- bundles (M3)

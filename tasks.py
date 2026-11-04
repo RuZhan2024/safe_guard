@@ -265,7 +265,9 @@ EXPERIMENTS = (
     "mixed_tcn_inframe",
     "mixed_tcn_body",
     "mixed_tcn_body_root",
+    "mixed_tcn_crop",
 )
+SEEDS = ("42", "43", "44")
 EXTRA: list[str] = []  # extra command-line arguments (e.g. experiment names for `train`)
 
 
@@ -281,6 +283,32 @@ def task_train() -> None:
     for name in names:
         sg_ml("train", f"configs/experiments/{name}.yaml", log=f"train-{name}.log")
     print(f"\nTraining done. Reports are in runs/*/report.md; logs in {LOGS}.")
+
+
+def task_poses_crop() -> None:
+    """Extract a second, person-box-cropped pose view of CAUCAFall and LE2i (training only)."""
+    sg_ml("extract-poses", "--crop", log="extract-crop.log")
+    print(f"\nCrop poses done. Log: {LOGS / 'extract-crop.log'}")
+
+
+def task_compare() -> None:
+    """Train experiments with seeds 42, 43, 44 and compare them (default: mixed_tcn vs
+    mixed_tcn_crop; or name them, e.g. `python tasks.py compare mixed_tcn mixed_tcn_body`)."""
+    names = EXTRA or ["mixed_tcn", "mixed_tcn_crop"]
+    unknown = [n for n in names if not (ROOT / "configs" / "experiments" / f"{n}.yaml").is_file()]
+    if unknown:
+        raise TaskError(f"no experiment config for: {', '.join(unknown)}")
+    for name in names:
+        for seed in SEEDS:
+            sg_ml(
+                "train",
+                f"configs/experiments/{name}.yaml",
+                "--seed",
+                seed,
+                log=f"train-{name}-s{seed}.log",
+            )
+    sg_ml("compare-runs", *names, log="compare-runs.log")
+    print(f"\nComparison: {ROOT / 'data' / 'logs' / 'compare.md'}")
 
 
 def task_smoke() -> None:
@@ -344,6 +372,8 @@ TASKS: dict[str, Callable[[], None]] = {
     "smoke": task_smoke,
     "train": task_train,
     "test-bundle": task_test_bundle,
+    "poses-crop": task_poses_crop,
+    "compare": task_compare,
     "openapi": task_openapi,
     "bench": task_bench,
 }

@@ -1,0 +1,11 @@
+# As mixed_tcn, plus a second training view of every training clip: poses extracted from
+# the datasets' person-box crops (v2's c2_bbox idea, `sg-ml extract-poses --crop`).
+# Validation and test use full-frame poses only, as the product sees them.
+name: mixed_tcn_crop
+seed: 42
+description: mixed_tcn trained on full-frame and person-box-crop poses.
+data:
+  train: [caucafall, le2i]
+  val: [caucafall, le2i]
+  test: [caucafall, le2i, replay]
+  train_views: [full, crop]
