@@ -4,10 +4,11 @@
 import { type RefObject, useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { api, wsUrl } from "../api/client";
+import { type DisplayState, initialDisplay, nextDisplay } from "./displayState";
 import { drawSkeleton } from "./drawSkeleton";
 import { initialPhase, isActive, monitorReducer } from "./machine";
 import { type PoseEngine, getPoseEngine } from "./poseEngine";
-import type { EventMessage, MonitorState, StatusMessage } from "./protocol";
+import type { EventMessage, StatusMessage } from "./protocol";
 import type { FrameSource } from "./sources";
 import { StreamClient } from "./streamClient";
 
@@ -49,7 +50,7 @@ export function useMonitor(
   overlayRef: RefObject<HTMLCanvasElement | null>,
 ) {
   const [phase, dispatch] = useReducer(monitorReducer, initialPhase);
-  const [state, setState] = useState<MonitorState | null>(null);
+  const [display, setDisplay] = useState<DisplayState>(initialDisplay);
   const [history, setHistory] = useState<Point[]>([]);
   const [events, setEvents] = useState<EventMessage[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -82,7 +83,7 @@ export function useMonitor(
       dispatch({ type: "START" });
       setHistory([]);
       setEvents([]);
-      setState(null);
+      setDisplay(initialDisplay);
       setWarning(null);
       let finish: (o: RunOutcome) => void = () => undefined;
       const outcome = new Promise<RunOutcome>((resolve) => {
@@ -183,7 +184,7 @@ export function useMonitor(
       return outcome;
 
       function onStatus(msg: StatusMessage) {
-        setState(msg.state);
+        setDisplay((d) => nextDisplay(d, msg.state));
         const point = { t: msg.t_ms / 1000, p: msg.p, smoothed: msg.smoothed };
         setHistory((h) => {
           const next = [...h, point];
@@ -206,7 +207,7 @@ export function useMonitor(
   return {
     phase,
     active: isActive(phase),
-    state,
+    state: display.shown,
     history,
     events,
     stats,
