@@ -1,0 +1,171 @@
+format_version: 1
+name: safe-guard
+version: 3.0.0-rc.2
+created_utc: '2026-11-04T12:48:24+00:00'
+model_file: model.onnx
+model_sha256: e8a8d210fd57988023534c548de936981431632f2ac481945583678bad9247c7
+input_name: features
+output_name: logit
+members_name: member_logits
+opset: 18
+features:
+  version: v2
+  rate_hz: 25.0
+  window_s: 2.0
+  stride_s: 0.25
+  max_gap_s: 0.5
+  hold_s: 0.2
+  joints:
+  - 0
+  - 11
+  - 12
+  - 13
+  - 14
+  - 15
+  - 16
+  - 23
+  - 24
+  - 25
+  - 26
+  - 27
+  - 28
+  min_core_in_frame: 0.0
+  min_core_visibility: 0.0
+  edge_margin: 0.01
+  min_valid_fraction: 0.5
+  center: window
+  root_velocity: false
+pose_model:
+  name: pose_landmarker_heavy
+  version: 1
+  sha256: 64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b
+  url: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
+temperature: 1.2470696697176267
+default_preset: balanced
+presets:
+  balanced:
+    ema_alpha: 0.3
+    enter_threshold: 0.55
+    exit_threshold: 0.45
+    k: 1
+    n: 1
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+    max_spread: null
+  sensitive:
+    ema_alpha: 0.3
+    enter_threshold: 0.55
+    exit_threshold: 0.45
+    k: 1
+    n: 1
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+    max_spread: null
+  conservative:
+    ema_alpha: 0.3
+    enter_threshold: 0.55
+    exit_threshold: 0.45
+    k: 1
+    n: 1
+    cooldown_s: 30.0
+    reset_gap_s: 2.0
+    confirm_s: 1.5
+    max_spread: null
+metrics:
+  caucafall test:
+    window_ap: 0.9710680772793764
+    n_falls: 10
+    n_detected: 10
+    recall: 1.0
+    precision: 0.9090909090909091
+    n_adl_clips: 10
+    adl_clips_with_alert: 1
+    false_alerts_adl: 1
+    false_alerts_per_hour: 40.67796610169492
+    correct_clips: 19
+    n_clips: 20
+    median_delay_s: 1.925
+  le2i test:
+    window_ap: 0.9392118701162216
+    n_falls: 19
+    n_detected: 16
+    recall: 0.8421052631578947
+    precision: 1.0
+    n_adl_clips: 7
+    adl_clips_with_alert: 0
+    false_alerts_adl: 0
+    false_alerts_per_hour: 0.0
+    correct_clips: 23
+    n_clips: 26
+    median_delay_s: 2.2142049999999998
+  replay test:
+    window_ap: null
+    n_falls: 12
+    n_detected: 8
+    recall: 0.6666666666666666
+    precision: 0.8
+    n_adl_clips: 12
+    adl_clips_with_alert: 2
+    false_alerts_adl: 2
+    false_alerts_per_hour: 22.96894938324117
+    correct_clips: 18
+    n_clips: 24
+    median_delay_s: null
+runtime_metrics:
+  caucafall test:
+    n_falls: 10
+    n_detected: 10
+    n_adl_clips: 10
+    false_alerts_adl: 1
+    recall: 1.0
+    precision: 0.9090909090909091
+    false_alerts_per_hour: 40.67796610169492
+    median_delay_s: 1.925
+    adl_clips_with_alert: 1
+    correct_clips: 19
+    n_clips: 20
+  le2i test:
+    n_falls: 19
+    n_detected: 16
+    n_adl_clips: 7
+    false_alerts_adl: 0
+    recall: 0.8421052631578947
+    precision: 1.0
+    false_alerts_per_hour: 0.0
+    median_delay_s: 2.2142049999999998
+    adl_clips_with_alert: 0
+    correct_clips: 23
+    n_clips: 26
+  replay test:
+    n_falls: 12
+    n_detected: 8
+    n_adl_clips: 12
+    false_alerts_adl: 2
+    recall: 0.6666666666666666
+    precision: 0.8
+    false_alerts_per_hour: 22.96894938324117
+    median_delay_s: null
+    adl_clips_with_alert: 2
+    correct_clips: 18
+    n_clips: 24
+gates:
+- name: 'CAUCAFall test: event recall >= 0.95'
+  passed: true
+  detail: falls 10/10, ADL clips with an alert 1/10, clips correct 19/20
+- name: 'Replay: >= 23/24 clips correct with 0 missed falls'
+  passed: false
+  detail: falls 8/12, ADL clips with an alert 2/12, clips correct 18/24
+accepted_failed_gates: Replay gate not met (18/24; 4 falls away from the overhead
+  camera missed, 2 false alerts on lying down). Seed ensemble chosen on validation
+  only; to be retrained with target-camera footage. See docs/experiments.md.
+provenance:
+  run: 20261104-124520-mixed_tcn_ens
+  experiment: mixed_tcn_ens
+  config_file: null
+  git: d23518f
+  index_fingerprint: 1819db80b4b2b1db
+  poses: pose_landmarker_heavy-v1-64437af8
+  torch: 2.15.0+cpu
+  trained_utc: '2026-11-04T12:45:20+00:00'

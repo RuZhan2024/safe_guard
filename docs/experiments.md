@@ -16,7 +16,13 @@ alert presets, per-alert diagnostics and saved scores; this page summarises them
   data, but the replay score is no longer a fully untouched estimate. A small new set of
   recordings that nobody looks at before the final run would restore one.
 
-## Chosen model (locked 2026-11-03)
+## Product model
+
+**Since 2026-11-04: the seed ensemble `mixed_tcn_ens`, bundle `safe-guard-3.0.0-rc.2`**
+(run `runs/20261104-124520-mixed_tcn_ens`); see "Seed ensemble" below. The single model
+that was locked first is kept here for reference.
+
+## First locked model (2026-11-03, rc.1)
 
 **`mixed_tcn`, run `runs/20261103-222528-mixed_tcn`** (git `71d7ef7`, index
 `1819db80b4b2b1db`, poses `pose_landmarker_heavy-v1-64437af8`, torch 2.15.0+cpu, seed 42).
@@ -100,7 +106,7 @@ the run: adopt it if its validation results are at least the single-seed mean
 | Model | Val AP | Val clips correct | Val ADL clips with alert | CAUCAFall test | LE2i test falls | Replay (information) |
 | --- | --- | --- | --- | --- | --- | --- |
 | `mixed_tcn` seeds (mean) | 0.960 ± 0.016 | 45.3 / 46 | 0.7 / 17 | 10 / 10 | 15.3 / 19 | 17.0 ± 2.0 / 24 |
-| `mixed_tcn_ens` (run `20261104-123312`) | **0.971** | **46 / 46** | 0 / 17 | 10 / 10, 1 false alert | 16 / 19 | 18 / 24 |
+| `mixed_tcn_ens` (run `20261104-124520`) | **0.971** | **46 / 46** | 0 / 17 | 10 / 10, 1 false alert | 16 / 19 | 18 / 24 |
 
 Decision: **adopted**; it meets the rule and removes the luck of picking one seed. Balanced
 preset fitted on validation: EMA α 0.3, enter 0.55, exit 0.45, 1 of 1, confirmation 1.5 s.
@@ -112,7 +118,11 @@ logits. Their spread (standard deviation of the calibrated probabilities) is sen
 status message and shown on the Monitor page as "model agreement", replacing v2's
 MC-dropout uncertainty. The alert policy can also require agreement before an alert starts
 (`max_spread`); the ensemble's policy search tries no gate and gates of 0.05, 0.1 and 0.2,
-and the gate is used only if it wins on validation.
+and the gate is used only if it wins on validation. Result: it does not. With the chosen
+settings every gate gives the same 46/46 (gate 0.05 only delays alerts, median 2.20 s
+against 2.17 s), so the tie goes to no gate. The disagreement is still shown in the product.
+Rerunning the ensemble with the gate search reproduced the first ensemble run's results
+exactly.
 
 ## Person-box crop view and three seeds, 2026-11-04
 

@@ -291,12 +291,19 @@ def render_model_card(
 ) -> str:
     m = manifest
     p = m.presets[m.default_preset]
+    ensemble = m.members_name is not None
+    network = (
+        "an ensemble of small temporal convolutional networks (trained with different seeds; "
+        "their logits are averaged)"
+        if ensemble
+        else "a small temporal convolutional network"
+    )
     lines = [
         f"# Model card: {m.name} {m.version}",
         "",
         "Fall detection from body pose. The browser runs MediaPipe Pose Landmarker on the camera",
         "image; only the skeleton reaches the server, which scores 2-second windows of movement",
-        "with a small temporal convolutional network and raises an alert through a fixed policy.",
+        f"with {network} and raises an alert through a fixed policy.",
         "",
         "## Intended use",
         "",
@@ -371,7 +378,14 @@ def render_model_card(
         "  can be missed (docs/data-notes.md finding 8).",
         "- **Little everyday-activity footage.** Each test split holds only minutes of ADL video,",
         "  so false-alert rates per hour are rough.",
-        "- **One training seed.** Differences of a few points between models are within noise.",
+        (
+            "- **Seed noise.** Single models trained with different seeds differ by a few"
+            " points; the ensemble averages that out but does not remove it. The members'"
+            f" spread (output `{m.members_name}`) is reported as uncertainty."
+            if ensemble
+            else "- **One training seed.** Differences of a few points between models are within"
+            " noise."
+        ),
         "- **Pose detection.** MediaPipe often loses people lying on the floor; the policy does",
         "  not cancel an alert when that happens, but a fall that is never seen is not detected.",
         "- **Delay.** The 1.5 s confirmation adds to the alert delay by design.",
