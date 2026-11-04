@@ -90,6 +90,33 @@ ranks `mixed_tcn` higher (19/24 against 15/24). Replay was not used for the choi
 tie-break and the replay ranking point the same way, so this choice is not fully
 independent of replay.
 
+## Person-box crop view and three seeds, 2026-11-04
+
+`mixed_tcn_crop` adds a second training view of every training clip: poses extracted from
+the datasets' person-box crops (v2's c2_bbox, `sg-ml extract-poses --crop`). Validation and
+test use full-frame poses. Crop extraction recovers most lost poses: mean detection 90% ->
+98% on the first 51 clips, e.g. CAUCAFall s06 fall_left 18% -> 100%. Both experiments were
+trained with seeds 42, 43 and 44 (`python tasks.py compare`).
+
+| Experiment | Val AP | Val clips correct | Val ADL clips with alert | CAUCAFall test falls | LE2i test falls | Replay (information) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `mixed_tcn` (s42, s43, s44) | 0.960 ± 0.016 | 45.3 ± 0.6 / 46 | 0.7 / 17 | 10 / 10 | 15.3 / 19 | 17.0 ± 2.0 / 24 (19, 17, 15) |
+| `mixed_tcn_crop` | 0.967 ± 0.006 | 46.0 ± 0.0 / 46 | 0.0 / 17 | 10 / 10 | 15.0 / 19 | 14.7 ± 1.5 / 24 (13, 16, 15) |
+
+Decision: **crop view not adopted.** On validation it is slightly better and steadier
+(every seed 46/46), but the gain is within the baseline's seed spread, which was the
+condition set beforehand for switching. For information only, the replay clips point the
+other way (14.7 vs 17.0): training on cleaner poses does not carry over to a new camera.
+
+Other findings:
+
+- Training is reproducible: the seed-42 rerun matches the locked run exactly (val AP 0.943,
+  replay 19/24).
+- Seed alone moves replay between 15 and 19 of 24. The locked model's 19/24 is the best of
+  the three seeds; about 17 ± 2 is the fairer expectation for this recipe.
+- Validation does not predict replay: the best validation seed (s43, AP 0.975, 46/46) scores
+  17/24, the weakest (s42, 0.943) 19/24.
+
 ## Body-centred features (v2's design), 2026-11-04
 
 Positions and velocities relative to each frame's own hip centre (`center: frame`), with and
