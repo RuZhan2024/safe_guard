@@ -6,6 +6,7 @@ import type { ReplayClip } from "../api/types";
 import { StatusBadge } from "../components/StatusBadge";
 import { Timeline } from "../components/Timeline";
 import ui from "../components/ui.module.css";
+import { describeAgreement } from "../monitor/agreement";
 import { CameraSource, FileSource, listCameras } from "../monitor/sources";
 import { useMonitor } from "../monitor/useMonitor";
 import styles from "./MonitorPage.module.css";
@@ -297,6 +298,14 @@ export function MonitorPage() {
               <dd>{m.stats?.engine ?? "–"}</dd>
               <dt>Model</dt>
               <dd>{model.data ? `${model.data.version} (${model.data.preset})` : "–"}</dd>
+              {model.data?.ensemble && (
+                <>
+                  <dt>Model agreement</dt>
+                  <dd title="How much the ensemble's members agree on the latest window">
+                    {describeAgreement(m.history.at(-1)?.spread)}
+                  </dd>
+                </>
+              )}
             </dl>
             {m.stats && m.stats.fps < 10 && (
               <p className={ui.notice}>

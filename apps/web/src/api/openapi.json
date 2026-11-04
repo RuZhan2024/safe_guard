@@ -384,6 +384,11 @@
             "title": "Created Utc",
             "type": "string"
           },
+          "ensemble": {
+            "description": "An ensemble: status messages report its members' spread",
+            "title": "Ensemble",
+            "type": "boolean"
+          },
           "features": {
             "$ref": "#/components/schemas/FeatureSpecOut"
           },
@@ -437,6 +442,7 @@
           "name",
           "version",
           "created_utc",
+          "ensemble",
           "preset",
           "policy",
           "features",
@@ -501,6 +507,17 @@
           "k": {
             "title": "K",
             "type": "integer"
+          },
+          "max_spread": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Spread"
           },
           "n": {
             "title": "N",

@@ -37,6 +37,7 @@ class PresetOut(BaseModel):
     n: int
     cooldown_s: float
     confirm_s: float
+    max_spread: float | None = None
 
 
 class GateOut(BaseModel):
@@ -63,6 +64,7 @@ class ModelInfo(BaseModel):
     name: str
     version: str
     created_utc: str
+    ensemble: bool = Field(description="An ensemble: status messages report its members' spread")
     preset: str
     policy: PresetOut
     features: FeatureSpecOut

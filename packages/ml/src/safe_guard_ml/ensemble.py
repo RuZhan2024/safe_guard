@@ -13,6 +13,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import numpy.typing as npt
 import torch
 
 from safe_guard_core.features import FeatureSpec
@@ -45,6 +47,21 @@ def member_configs(runs: Sequence[Path]) -> ExperimentConfig:
         if c.model_dump(exclude=strip) != base.model_dump(exclude=strip):
             raise ValueError("ensemble members must share data, features, labels and model")
     return base
+
+
+@torch.no_grad()
+def predict_member_logits(
+    model: torch.nn.Module, x: npt.NDArray[np.float32], device: torch.device, batch: int = 512
+) -> npt.NDArray[np.float64]:
+    """``[N, members]`` logits of an :class:`Ensemble`'s members."""
+    if not isinstance(model, Ensemble):
+        raise TypeError("not an ensemble")
+    model.eval()
+    out: list[npt.NDArray[np.float64]] = []
+    for i in range(0, len(x), batch):
+        xb = torch.from_numpy(np.ascontiguousarray(x[i : i + batch])).to(device)
+        out.append(model.member_logits(xb).double().cpu().numpy())
+    return np.concatenate(out) if out else np.zeros((0, len(model.members)), dtype=np.float64)
 
 
 def ensemble_train_fn(runs: Sequence[Path]) -> Callable[..., TrainResult]:

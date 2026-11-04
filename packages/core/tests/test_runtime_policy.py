@@ -188,3 +188,31 @@ def test_pending_alert_is_raised_when_the_recording_ends() -> None:
     scores = [0.0] * 8 + [0.9, 0.9]
     (event,) = run_policy(CONFIRM, times, scores)
     assert event.start_s == times[-1]
+
+
+def test_disagreeing_members_do_not_start_an_alert() -> None:
+    gated = CFG.model_copy(update={"max_spread": 0.1})
+    times = [0.25 * i for i in range(8)]
+    scores = [0.1, 0.7, 0.7, 0.7, 0.1, 0.1, 0.1, 0.1]
+    unsure = [0.0, 0.3, 0.3, 0.3, 0.0, 0.0, 0.0, 0.0]
+    assert len(run_policy(CFG, times, scores, spread=unsure)) == 1  # gate off
+    assert run_policy(gated, times, scores, spread=unsure) == []
+    sure = [0.05] * len(times)
+    assert len(run_policy(gated, times, scores, spread=sure)) == 1
+    pol = AlertPolicy(gated)
+    assert pol.update(0.0, 0.9, spread=0.3).spread == 0.3
+    with pytest.raises(ValueError, match="greater than 0"):
+        PolicyConfig(max_spread=0.0)
+
+
+def test_scores_carry_the_predictors_spread() -> None:
+    seq = _random_sequence(0)
+
+    def with_spread(x: np.ndarray) -> tuple[float, float]:
+        return _predict(x), 0.125
+
+    plain = score_sequence(seq, _predict, SPEC, aspect=4 / 3)
+    scored = score_sequence(seq, with_spread, SPEC, aspect=4 / 3)
+    assert [s.p for s in scored] == [s.p for s in plain]
+    assert all(s.spread == 0.0 for s in plain)
+    assert {s.spread for s in scored if s.p > 0} == {0.125}

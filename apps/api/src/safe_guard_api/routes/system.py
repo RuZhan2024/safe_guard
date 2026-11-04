@@ -31,6 +31,7 @@ def model_info(_user: CurrentUser, state: State) -> ModelInfo:
         name=m.name,
         version=m.version,
         created_utc=m.created_utc,
+        ensemble=m.members_name is not None,
         preset=m.default_preset,
         policy=PresetOut(**p.model_dump(exclude={"reset_gap_s"})),
         features=FeatureSpecOut(

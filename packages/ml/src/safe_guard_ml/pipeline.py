@@ -38,14 +38,28 @@ def _select(index: ClipIndex, datasets: Sequence[str], split: str) -> list[Clip]
     return [c for c in index if c.dataset in datasets and c.split == split]
 
 
-def clip_scores(windows: WindowSet, probs: npt.NDArray[np.float64]) -> ClipScores:
+def clip_scores(
+    windows: WindowSet,
+    probs: npt.NDArray[np.float64],
+    spread: npt.NDArray[np.float64] | None = None,
+) -> ClipScores:
     """Per-clip scores; windows the product would not score are set to 0, as in the API."""
     probs = np.where(windows.scorable, probs, 0.0)
+    if spread is not None:
+        spread = np.where(windows.scorable, spread, 0.0)
     out: dict[str, ClipTrack] = {}
     for clip_id, idx in windows.clip_indices().items():
         times = np.array([windows.samples[i].end_ms / 1000.0 for i in idx], dtype=np.float64)
-        out[clip_id] = ClipTrack(times, probs[idx], windows.left_view[idx])
+        sp = None if spread is None else spread[idx]
+        out[clip_id] = ClipTrack(times, probs[idx], windows.left_view[idx], sp)
     return out
+
+
+def member_spread(
+    member_logits: npt.NDArray[np.float64], temperature: float
+) -> npt.NDArray[np.float64]:
+    """Std of the members' calibrated probabilities (as the product computes it)."""
+    return np.asarray(sigmoid(member_logits / temperature).std(axis=1), dtype=np.float64)
 
 
 def _clean(x: float) -> float | None:
@@ -63,6 +77,7 @@ def run_experiment(
     log: Log = print,
     train_fn: Callable[..., Any] | None = None,
     predict_fn: Callable[..., npt.NDArray[np.float64]] | None = None,
+    members_fn: Callable[..., npt.NDArray[np.float64]] | None = None,
 ) -> Path:
     """Run one experiment. ``train_fn`` / ``predict_fn`` default to the PyTorch trainer;
     tests pass lightweight stand-ins."""
@@ -134,7 +149,12 @@ def run_experiment(
     log(f"temperature {temperature:.3f}")
 
     # Alert presets on validation clips.
-    val_scores = clip_scores(val_set, val_probs)
+    def spread_of(ws: WindowSet) -> npt.NDArray[np.float64] | None:
+        if members_fn is None:
+            return None
+        return member_spread(members_fn(model, ws.all_features(), device), temperature)
+
+    val_scores = clip_scores(val_set, val_probs, spread_of(val_set))
     presets, candidates = fit_policy(val_set.clips, val_scores, cfg.policy)
     match = MatchConfig(pre_s=cfg.policy.match_pre_s, post_s=cfg.policy.match_post_s)
 
@@ -146,7 +166,7 @@ def run_experiment(
         probs = sigmoid(predict_fn(model, ws.all_features(), device) / temperature)
         sets[f"{name} test"] = (
             ws,
-            clip_scores(ws, probs),
+            clip_scores(ws, probs, spread_of(ws)),
             average_precision(probs, ws.labels, ws.weights),
         )
     results: dict[str, list[SetResult]] = {}

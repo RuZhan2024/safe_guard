@@ -24,6 +24,8 @@ export interface StatusMessage {
   p: number;
   smoothed: number;
   state: MonitorState;
+  /** How much an ensemble's members disagree (std of their probabilities; 0 for one model). */
+  spread: number;
   event_id: number | null;
   dropped: number;
 }

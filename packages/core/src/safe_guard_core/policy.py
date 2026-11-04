@@ -22,6 +22,10 @@ is not. The event's ``start_s`` is the time it is raised. If the stream ends whi
 pending, :meth:`AlertPolicy.finish` raises it at the last update (nothing showed the
 person leaving).
 
+**Uncertainty** (``max_spread``, ensembles only): a window counts towards the start
+condition only if the ensemble members agree, i.e. the spread of their probabilities is at
+most ``max_spread`` (v2 used MC dropout for the same purpose). Off when ``None``.
+
 A gap longer than ``reset_gap_s`` between updates (stream interrupted) resets the
 smoothing and history, and ends an active event. Updates with a timestamp not after the
 previous one are ignored.
@@ -50,6 +54,7 @@ class PolicyConfig(BaseModel):
     cooldown_s: float = Field(default=30.0, ge=0)
     reset_gap_s: float = Field(default=2.0, gt=0)
     confirm_s: float = Field(default=0.0, ge=0)
+    max_spread: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _consistent(self) -> PolicyConfig:
@@ -68,6 +73,7 @@ class PolicyOutput:
     state: State
     event_started: bool = False
     event_ended: bool = False
+    spread: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -108,7 +114,9 @@ class AlertPolicy:
         self.events.append(AlertEvent(self._event_start, t_s, self._event_peak))
         self._in_event = False
 
-    def update(self, t_s: float, p: float, left_view: bool = False) -> PolicyOutput:
+    def update(
+        self, t_s: float, p: float, left_view: bool = False, spread: float = 0.0
+    ) -> PolicyOutput:
         cfg = self.config
         if self._last_t is not None and t_s <= self._last_t and self._last_out is not None:
             return self._last_out
@@ -127,7 +135,8 @@ class AlertPolicy:
 
         self._ema = p if self._ema is None else cfg.ema_alpha * p + (1 - cfg.ema_alpha) * self._ema
         s = self._ema
-        self._recent.append(s >= cfg.enter_threshold)
+        agreed = cfg.max_spread is None or not spread > cfg.max_spread
+        self._recent.append(s >= cfg.enter_threshold and agreed)
         self._last_t = t_s
 
         started = False
@@ -160,7 +169,7 @@ class AlertPolicy:
             state = "watch"
         else:
             state = "normal"
-        self._last_out = PolicyOutput(t_s, p, s, state, started, ended)
+        self._last_out = PolicyOutput(t_s, p, s, state, started, ended, spread)
         return self._last_out
 
     def finish(self) -> list[AlertEvent]:
@@ -177,10 +186,12 @@ def run_policy(
     times_s: list[float],
     scores: list[float],
     left_view: list[bool] | None = None,
+    spread: list[float] | None = None,
 ) -> list[AlertEvent]:
     """Apply the policy to a whole score sequence and return its events."""
     policy = AlertPolicy(config)
     left = left_view if left_view is not None else [False] * len(times_s)
-    for t, p, gone in zip(times_s, scores, left, strict=True):
-        policy.update(t, p, gone)
+    spr = spread if spread is not None else [0.0] * len(times_s)
+    for t, p, gone, sd in zip(times_s, scores, left, spr, strict=True):
+        policy.update(t, p, gone, sd)
     return policy.finish()

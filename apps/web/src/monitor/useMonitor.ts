@@ -16,6 +16,7 @@ export interface Point {
   t: number; // seconds of stream time
   p: number;
   smoothed: number;
+  spread: number;
 }
 
 export interface Stats {
@@ -185,7 +186,12 @@ export function useMonitor(
 
       function onStatus(msg: StatusMessage) {
         setDisplay((d) => nextDisplay(d, msg.state));
-        const point = { t: msg.t_ms / 1000, p: msg.p, smoothed: msg.smoothed };
+        const point = {
+          t: msg.t_ms / 1000,
+          p: msg.p,
+          smoothed: msg.smoothed,
+          spread: msg.spread,
+        };
         setHistory((h) => {
           const next = [...h, point];
           const cut = point.t - HISTORY_S;

@@ -95,3 +95,12 @@ def test_policy_grid_skips_invalid_exit() -> None:
     )
     assert [g.enter_threshold for g in grid] == [0.5]
     assert isinstance(grid[0], PolicyConfig)
+
+
+def test_policy_grid_includes_the_spread_gate() -> None:
+    grid = policy_grid(
+        PolicySearch(
+            ema_alpha=[0.5], enter=[0.5], exit_gap=[0.1], k_of_n=[(1, 1)], max_spread=[None, 0.1]
+        )
+    )
+    assert [g.max_spread for g in grid] == [None, 0.1]

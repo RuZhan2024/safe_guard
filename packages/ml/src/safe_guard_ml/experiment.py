@@ -102,6 +102,10 @@ class PolicySearch(_Cfg):
     )
     exit_gap: list[float] = Field(default_factory=lambda: [0.1, 0.2])
     k_of_n: list[tuple[int, int]] = Field(default_factory=lambda: [(1, 1), (2, 3), (3, 4)])
+    max_spread: list[float | None] = Field(
+        default_factory=lambda: [None],
+        description="Ensemble disagreement limits to try (None = no limit); ensembles only",
+    )
 
 
 class ExperimentConfig(_Cfg):

@@ -40,7 +40,7 @@ from safe_guard_core.bundle import (
 from safe_guard_core.features import FeatureSpec
 from safe_guard_core.policy import AlertPolicy, PolicyConfig
 from safe_guard_core.poses import PoseSequence
-from safe_guard_core.runtime import StreamScorer
+from safe_guard_core.runtime import Predictor, StreamScorer
 from safe_guard_ml.experiment import ExperimentConfig
 from safe_guard_ml.index import Clip, ClipIndex
 from safe_guard_ml.metrics import ClipResult, MatchConfig, evaluate_clip, summarize, wilson_interval
@@ -48,7 +48,7 @@ from safe_guard_ml.windows import WindowSet
 
 Log = Callable[[str], None]
 LogitsFn = Callable[[npt.NDArray[np.float32]], npt.NDArray[np.float64]]
-Predictor = Callable[[npt.NDArray[np.float32]], float]
+
 
 MODEL_FILE = "model.onnx"
 RUNTIME_EVAL = "runtime_eval.json"
@@ -173,6 +173,7 @@ class Exported:
     input_name: str
     output_name: str
     torch_logits: LogitsFn  # the trained network in PyTorch, for the parity check
+    members_name: str | None = None  # ensembles: output with the members' logits
 
 
 class Exporter(Protocol):
@@ -232,7 +233,7 @@ def stream_clip(
             seq.landmarks[i] if present else None,
             seq.visibility[i] if present else None,
         ):
-            alerts.update(score.end_ms / 1000.0, score.p, score.left_view)
+            alerts.update(score.end_ms / 1000.0, score.p, score.left_view, score.spread)
     alerts.finish()
     return alerts
 
@@ -450,6 +451,7 @@ def build_bundle(
         model_sha256=sha256_file(out_dir / MODEL_FILE),
         input_name=exported.input_name,
         output_name=exported.output_name,
+        members_name=exported.members_name,
         opset=exported.opset,
         features=spec,
         pose_model=pose_model,

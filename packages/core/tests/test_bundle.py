@@ -86,3 +86,12 @@ def test_default_preset_must_exist() -> None:
             presets={"other": PolicyConfig()},
             provenance=Provenance(run="r", experiment="e"),
         )
+
+
+def test_members_spread(tmp_path: Path) -> None:
+    b = ModelBundle.load(_bundle(tmp_path))
+    assert b.manifest.members_name is None
+    agree = np.zeros((1, 3))
+    split = np.array([[-20.0, 0.0, 20.0]])  # p = 0, 0.5, 1 at temperature 2
+    assert b.spread(agree)[0] == 0.0
+    assert b.spread(split)[0] == pytest.approx(np.std([0.0, 0.5, 1.0]), abs=1e-4)

@@ -11,7 +11,11 @@ torch = pytest.importorskip("torch")
 
 from safe_guard_core.bundle import PoseModelRef  # noqa: E402
 from safe_guard_ml.cli_config import smoke_config  # noqa: E402
-from safe_guard_ml.ensemble import ensemble_train_fn, member_configs  # noqa: E402
+from safe_guard_ml.ensemble import (  # noqa: E402
+    ensemble_train_fn,
+    member_configs,
+    predict_member_logits,
+)
 from safe_guard_ml.fixtures import make_fixture_dataset  # noqa: E402
 from safe_guard_ml.pipeline import run_experiment  # noqa: E402
 from safe_guard_ml.trainer import predict_logits  # noqa: E402
@@ -22,7 +26,9 @@ def test_ensemble_of_two_seeds(tmp_path: Path) -> None:
     make_fixture_dataset(tmp_path / "poses", index, n_per_class=6)
     base = smoke_config()
 
-    def run(update: dict[str, Any], train_fn: Any = None, predict_fn: Any = None) -> Path:
+    def run(
+        update: dict[str, Any], train_fn: Any = None, predict_fn: Any = None, members_fn: Any = None
+    ) -> Path:
         return run_experiment(
             base.model_copy(update=update),
             index_file=index,
@@ -31,11 +37,18 @@ def test_ensemble_of_two_seeds(tmp_path: Path) -> None:
             log=lambda _m: None,
             train_fn=train_fn,
             predict_fn=predict_fn,
+            members_fn=members_fn,
         )
 
     members = [run({"seed": s, "name": f"smoke_s{s}"}) for s in (1, 2)]
     cfg = member_configs(members)
-    ens = run({"name": "smoke_ens"}, ensemble_train_fn(members), predict_logits)
+    policy = base.policy.model_copy(update={"max_spread": [None, 0.1]})
+    ens = run(
+        {"name": "smoke_ens", "policy": policy},
+        ensemble_train_fn(members),
+        predict_logits,
+        predict_member_logits,
+    )
     ckpt = torch.load(ens / "model.pt", weights_only=True)
     assert len(ckpt["members"]) == 2
     assert (ens / "metrics.json").is_file()
@@ -66,3 +79,8 @@ def test_ensemble_of_two_seeds(tmp_path: Path) -> None:
         log=lambda _m: None,
     )
     assert bundle.check_golden() <= 1e-5
+    assert bundle.manifest.members_name == "member_logits"
+    x = torch.zeros((1, cfg.features.n_frames, cfg.features.n_features)).numpy()
+    p, spread = bundle.predictor()(x[0])
+    assert 0.0 <= p <= 1.0
+    assert 0.0 <= spread <= 0.5

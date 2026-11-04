@@ -11,8 +11,9 @@ Client to server
 
 Server to client
     ``{"type": "hello", ...}`` once after connecting.
-    ``{"type": "status", "t_ms", "p", "smoothed", "state", "event_id", "dropped"}`` per
-        scored window (every stride); ``state`` is ``normal | watch | fall``.
+    ``{"type": "status", "t_ms", "p", "smoothed", "state", "spread", "event_id",
+        "dropped"}`` per scored window (every stride); ``state`` is ``normal | watch | fall``;
+        ``spread`` is how much an ensemble's members disagree (0 for a single model).
     ``{"type": "event", "event_id", "phase": "started" | "ended", "stream_t_s"}``
     ``{"type": "pong"}``; ``{"type": "error", "code", "detail"}``.
 
@@ -278,6 +279,7 @@ async def handle(state: AppState, session: MonitorSession, text: str) -> list[di
                 "p": round(st.p, 4),
                 "smoothed": round(st.smoothed, 4),
                 "state": st.state,
+                "spread": round(st.spread, 4),
                 "event_id": open_id,
                 "dropped": session.dropped_messages,
             }

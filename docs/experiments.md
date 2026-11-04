@@ -90,6 +90,30 @@ ranks `mixed_tcn` higher (19/24 against 15/24). Replay was not used for the choi
 tie-break and the replay ranking point the same way, so this choice is not fully
 independent of replay.
 
+## Seed ensemble, 2026-11-04 (adopted)
+
+`mixed_tcn_ens` (`sg-ml ensemble`, `python tasks.py ensemble`) averages the logits of the
+three `mixed_tcn` seeds (s42, s43, s44) and is exported as one ONNX graph. Rule set before
+the run: adopt it if its validation results are at least the single-seed mean
+(AP 0.960, 45.3 clips correct).
+
+| Model | Val AP | Val clips correct | Val ADL clips with alert | CAUCAFall test | LE2i test falls | Replay (information) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `mixed_tcn` seeds (mean) | 0.960 ± 0.016 | 45.3 / 46 | 0.7 / 17 | 10 / 10 | 15.3 / 19 | 17.0 ± 2.0 / 24 |
+| `mixed_tcn_ens` (run `20261104-123312`) | **0.971** | **46 / 46** | 0 / 17 | 10 / 10, 1 false alert | 16 / 19 | 18 / 24 |
+
+Decision: **adopted**; it meets the rule and removes the luck of picking one seed. Balanced
+preset fitted on validation: EMA α 0.3, enter 0.55, exit 0.45, 1 of 1, confirmation 1.5 s.
+Replay (not used for the decision): falls 8/12, false alerts on `kitchen_lie_1` and
+`kitchen_lie_2`.
+
+**Members' disagreement.** The exported graph has a second output, the three members'
+logits. Their spread (standard deviation of the calibrated probabilities) is sent with every
+status message and shown on the Monitor page as "model agreement", replacing v2's
+MC-dropout uncertainty. The alert policy can also require agreement before an alert starts
+(`max_spread`); the ensemble's policy search tries no gate and gates of 0.05, 0.1 and 0.2,
+and the gate is used only if it wins on validation.
+
 ## Person-box crop view and three seeds, 2026-11-04
 
 `mixed_tcn_crop` adds a second training view of every training clip: poses extracted from

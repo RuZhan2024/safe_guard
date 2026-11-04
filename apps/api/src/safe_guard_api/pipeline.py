@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import zlib
 from collections import deque
-from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -19,9 +18,9 @@ import numpy.typing as npt
 from safe_guard_core.features import FeatureSpec
 from safe_guard_core.policy import AlertPolicy, PolicyConfig, PolicyOutput
 from safe_guard_core.poses import NUM_LANDMARKS
-from safe_guard_core.runtime import StreamScorer
+from safe_guard_core.runtime import Predictor, StreamScorer
 
-Predictor = Callable[[npt.NDArray[np.float32]], float]
+__all__ = ["Predictor", "SessionPipeline"]
 
 
 @dataclass(frozen=True)
@@ -37,6 +36,7 @@ class Status:
     p: float
     smoothed: float
     state: str
+    spread: float = 0.0  # disagreement of an ensemble's members (0 for a single model)
 
 
 @dataclass(frozen=True)
@@ -120,7 +120,7 @@ class SessionPipeline:
             rec.frames.append(frame)
         for score in self.scorer.push(frame.t_ms, frame.landmarks, frame.visibility):
             self.windows_scored += 1
-            res = self.policy.update(score.end_ms / 1000.0, score.p, score.left_view)
+            res = self.policy.update(score.end_ms / 1000.0, score.p, score.left_view, score.spread)
             out.extend(self._handle(res))
         out.clips += self._finished_recordings(frame.t_ms)
         return out
@@ -149,7 +149,7 @@ class SessionPipeline:
 
     def _handle(self, res: PolicyOutput) -> Output:
         out = Output()
-        status = Status(res.t_s * 1000.0, res.p, res.smoothed, res.state)
+        status = Status(res.t_s * 1000.0, res.p, res.smoothed, res.state, res.spread)
         self.last_status = status
         out.statuses.append(status)
         if res.event_started:

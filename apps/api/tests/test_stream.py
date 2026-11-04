@@ -74,6 +74,7 @@ def test_fall_creates_event_clip_and_notification(
     statuses = [m for m in msgs if m["type"] == "status"]
     events = [m for m in msgs if m["type"] == "event"]
     assert statuses[0]["state"] == "normal"
+    assert all(s["spread"] == 0.0 for s in statuses)  # a single model
     assert any(s["state"] == "fall" and s["event_id"] for s in statuses)
     assert [e["phase"] for e in events] == ["started", "ended"]
     event_id = events[0]["event_id"]

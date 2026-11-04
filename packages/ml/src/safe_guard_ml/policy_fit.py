@@ -34,6 +34,7 @@ class ClipTrack(NamedTuple):
     times: npt.NDArray[np.float64]  # window end times (s)
     probs: npt.NDArray[np.float64]  # calibrated probabilities
     left_view: npt.NDArray[np.bool_]  # person walked out of the picture
+    spread: npt.NDArray[np.float64] | None = None  # ensemble members' disagreement
 
 
 ClipScores = Mapping[str, ClipTrack]
@@ -41,7 +42,10 @@ ClipScores = Mapping[str, ClipTrack]
 
 
 def run_track(config: PolicyConfig, track: ClipTrack) -> list[AlertEvent]:
-    return run_policy(config, track.times.tolist(), track.probs.tolist(), track.left_view.tolist())
+    spread = None if track.spread is None else track.spread.tolist()
+    return run_policy(
+        config, track.times.tolist(), track.probs.tolist(), track.left_view.tolist(), spread
+    )
 
 
 PRESETS = ("balanced", "sensitive", "conservative")
@@ -55,8 +59,8 @@ class Candidate:
 
 def policy_grid(search: PolicySearch) -> list[PolicyConfig]:
     out: list[PolicyConfig] = []
-    for alpha, enter, gap, (k, n) in product(
-        search.ema_alpha, search.enter, search.exit_gap, search.k_of_n
+    for alpha, enter, gap, (k, n), max_spread in product(
+        search.ema_alpha, search.enter, search.exit_gap, search.k_of_n, search.max_spread
     ):
         exit_ = round(enter - gap, 4)
         if exit_ <= 0:
@@ -70,6 +74,7 @@ def policy_grid(search: PolicySearch) -> list[PolicyConfig]:
                 n=n,
                 cooldown_s=search.cooldown_s,
                 confirm_s=search.confirm_s,
+                max_spread=max_spread,
             )
         )
     return out

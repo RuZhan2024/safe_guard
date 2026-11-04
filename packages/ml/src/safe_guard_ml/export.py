@@ -11,7 +11,7 @@ import torch
 
 from safe_guard_core.features import FeatureSpec
 from safe_guard_ml.experiment import ModelConfig
-from safe_guard_ml.model_tcn import Ensemble, build_model
+from safe_guard_ml.model_tcn import Ensemble, EnsembleWithMembers, build_model
 from safe_guard_ml.release import Exported
 from safe_guard_ml.trainer import predict_logits
 
@@ -19,6 +19,7 @@ OPSET = 18
 LEGACY_OPSET = 17
 INPUT = "features"
 OUTPUT = "logit"
+MEMBERS = "member_logits"
 
 
 def load_network(run_dir: Path) -> tuple[torch.nn.Module, FeatureSpec]:
@@ -42,6 +43,10 @@ def load_network(run_dir: Path) -> tuple[torch.nn.Module, FeatureSpec]:
 
 def _export(model: torch.nn.Module, spec: FeatureSpec, out: Path) -> None:
     x = torch.zeros((2, spec.n_frames, spec.n_features), dtype=torch.float32)
+    outputs = [OUTPUT]
+    if isinstance(model, Ensemble):  # second output: the members' logits
+        model = EnsembleWithMembers(model).eval()
+        outputs.append(MEMBERS)
     errors: list[str] = []
     try:  # the current exporter (needs onnxscript)
         batch = torch.export.Dim("batch", min=1, max=65536)
@@ -52,7 +57,7 @@ def _export(model: torch.nn.Module, spec: FeatureSpec, out: Path) -> None:
             dynamo=True,
             opset_version=OPSET,
             input_names=[INPUT],
-            output_names=[OUTPUT],
+            output_names=outputs,
             dynamic_shapes=({0: batch},),
             external_data=False,
         )
@@ -67,8 +72,8 @@ def _export(model: torch.nn.Module, spec: FeatureSpec, out: Path) -> None:
             dynamo=False,
             opset_version=LEGACY_OPSET,
             input_names=[INPUT],
-            output_names=[OUTPUT],
-            dynamic_axes={INPUT: {0: "batch"}, OUTPUT: {0: "batch"}},
+            output_names=outputs,
+            dynamic_axes={INPUT: {0: "batch"}} | {o: {0: "batch"} for o in outputs},
         )
     except Exception as exc:
         errors.append(f"TorchScript exporter: {type(exc).__name__}: {exc}")
@@ -99,4 +104,5 @@ def export_run(run_dir: Path, spec: FeatureSpec, out: Path) -> Exported:
         input_name=str(proto.graph.input[0].name),
         output_name=str(proto.graph.output[0].name),
         torch_logits=torch_logits,
+        members_name=str(proto.graph.output[1].name) if len(proto.graph.output) > 1 else None,
     )

@@ -395,14 +395,20 @@ def ensemble_cmd(
     configs_dir: ConfigsDir = Path("configs"),
 ) -> None:
     """Average the members' logits and evaluate the ensemble like any run (no training)."""
-    from safe_guard_ml.ensemble import ensemble_train_fn, member_configs
+    from safe_guard_ml.ensemble import ensemble_train_fn, member_configs, predict_member_logits
     from safe_guard_ml.pipeline import run_experiment
     from safe_guard_ml.pose import PoseConfig
     from safe_guard_ml.trainer import predict_logits
 
     base = member_configs(runs)
+    # The members' disagreement can gate alerts; whether it helps is decided on validation.
+    policy = base.policy.model_copy(update={"max_spread": [None, 0.05, 0.1, 0.2]})
     cfg = base.model_copy(
-        update={"name": name, "description": f"Ensemble of {', '.join(r.name for r in runs)}"}
+        update={
+            "name": name,
+            "description": f"Ensemble of {', '.join(r.name for r in runs)}",
+            "policy": policy,
+        }
     )
     pose_id = PoseConfig.load(configs_dir / "pose.yaml").model_id
     run_dir = run_experiment(
@@ -414,6 +420,7 @@ def ensemble_cmd(
         log=typer.echo,
         train_fn=ensemble_train_fn(runs),
         predict_fn=predict_logits,
+        members_fn=predict_member_logits,
     )
     typer.echo(f"done: {run_dir}")
 

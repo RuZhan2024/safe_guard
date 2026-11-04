@@ -424,6 +424,11 @@ export interface components {
       accepted_failed_gates: string | null;
       /** Created Utc */
       created_utc: string;
+      /**
+       * Ensemble
+       * @description An ensemble: status messages report its members' spread
+       */
+      ensemble: boolean;
       features: components["schemas"]["FeatureSpecOut"];
       /** Gates */
       gates: components["schemas"]["GateOut"][];
@@ -467,6 +472,8 @@ export interface components {
       exit_threshold: number;
       /** K */
       k: number;
+      /** Max Spread */
+      max_spread?: number | null;
       /** N */
       n: number;
     };

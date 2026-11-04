@@ -85,6 +85,9 @@ class BundleManifest(_Model):
     model_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     input_name: str = "features"
     output_name: str = "logit"
+    members_name: str | None = Field(
+        default=None, description="Second ONNX output with the members' logits (ensembles)"
+    )
     opset: int
     features: FeatureSpec
     pose_model: PoseModelRef
@@ -177,18 +180,37 @@ class ModelBundle:
         """Calibrated probabilities from raw logits."""
         return sigmoid(np.asarray(logits, dtype=np.float64) / self.manifest.temperature)
 
-    def logits_fn(self, threads: int = 1) -> LogitsFn:
+    def _onnx(self, threads: int) -> Any:
         from safe_guard_core.onnx_model import OnnxModel
 
         m = self.manifest
-        return OnnxModel(self.model_path, m.input_name, m.output_name, threads=threads).logits
+        return OnnxModel(
+            self.model_path,
+            m.input_name,
+            m.output_name,
+            threads=threads,
+            members_name=m.members_name,
+        )
 
-    def predictor(self, threads: int = 1) -> Callable[[npt.NDArray[np.float32]], float]:
-        """``features [T, F] -> calibrated probability``, for :mod:`safe_guard_core.runtime`."""
-        logits = self.logits_fn(threads)
+    def logits_fn(self, threads: int = 1) -> LogitsFn:
+        fn: LogitsFn = self._onnx(threads).logits
+        return fn
 
-        def predict(features: npt.NDArray[np.float32]) -> float:
-            return float(self.probabilities(logits(features[None]))[0])
+    def spread(self, member_logits: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """How much ensemble members disagree: std of their calibrated probabilities."""
+        return np.asarray(self.probabilities(member_logits).std(axis=-1), dtype=np.float64)
+
+    def predictor(
+        self, threads: int = 1
+    ) -> Callable[[npt.NDArray[np.float32]], tuple[float, float]]:
+        """``features [T, F] -> (calibrated probability, members' spread)`` for
+        :mod:`safe_guard_core.runtime`; the spread is 0 for a single model."""
+        model = self._onnx(threads)
+
+        def predict(features: npt.NDArray[np.float32]) -> tuple[float, float]:
+            logits, members = model.run(features[None])
+            p = float(self.probabilities(logits)[0])
+            return p, (float(self.spread(members)[0]) if members is not None else 0.0)
 
         return predict
 

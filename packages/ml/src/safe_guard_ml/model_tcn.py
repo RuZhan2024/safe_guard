@@ -57,8 +57,25 @@ class Ensemble(nn.Module):
         super().__init__()
         self.members = nn.ModuleList(members)
 
+    def member_logits(self, x: torch.Tensor) -> torch.Tensor:
+        """``[batch, members]``"""
+        return torch.stack([m(x) for m in self.members], dim=1)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return torch.stack([m(x) for m in self.members], dim=0).mean(dim=0)
+        return self.member_logits(x).mean(dim=1)
+
+
+class EnsembleWithMembers(nn.Module):
+    """Export wrapper: the ensemble's logit plus its members' logits (second output), so
+    the product can show how much the members agree."""
+
+    def __init__(self, ensemble: Ensemble) -> None:
+        super().__init__()
+        self.ensemble = ensemble
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        members = self.ensemble.member_logits(x)
+        return members.mean(dim=1), members
 
 
 def build_model(n_features: int, cfg: ModelConfig) -> nn.Module:
