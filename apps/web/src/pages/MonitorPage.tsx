@@ -12,6 +12,9 @@ import { useMonitor } from "../monitor/useMonitor";
 import styles from "./MonitorPage.module.css";
 import { type ClipResult, ReplayResults } from "./ReplayResults";
 
+/** Lowest pose frame rate the model was checked at (sg-ml fps-check). */
+const MIN_TESTED_FPS = 5;
+
 type Tab = "live" | "replay";
 
 const GROUP = { fall: "Falls", adl: "Everyday activities", unknown: "Other" } as const;
@@ -307,10 +310,12 @@ export function MonitorPage() {
                 </>
               )}
             </dl>
-            {m.stats && m.stats.fps < 10 && (
+            {/* Validated down to 5 frames/s (docs/experiments.md, frame-rate check). */}
+            {m.stats && m.stats.fps < MIN_TESTED_FPS && (
               <p className={ui.notice}>
-                Pose estimation is slow on this device ({m.stats.fps.toFixed(0)} frames/s). For
-                replays, choose a slower speed.
+                Pose estimation is slow on this device ({m.stats.fps.toFixed(1)} frames/s); the
+                model was only tested down to {MIN_TESTED_FPS} frames/s. For replays, choose a
+                slower speed.
               </p>
             )}
           </section>

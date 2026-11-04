@@ -133,6 +133,27 @@ against 2.17 s), so the tie goes to no gate. The disagreement is still shown in 
 Rerunning the ensemble with the gate search reproduced the first ensemble run's results
 exactly.
 
+## Slow pose estimation (frame-rate check), 2026-11-04
+
+On a slow computer the browser's pose engine skips frames. `python tasks.py fps`
+(`sg-ml fps-check`) streams the public validation and test clips through rc.2's runtime path
+after dropping frames to 15, 10, 7.5 and 5 frames/s (one frame kept per time slot). The
+replay clips are not used.
+
+| Frames/s | Val clips correct (CAUCAFall + LE2i) | Val falls | CAUCAFall test | LE2i test |
+| --- | --- | --- | --- | --- |
+| every frame | 46/46 | 29/29 | 19/20 | 23/26 |
+| 15 | 45/46 | 29/29 | 19/20 | 23/26 |
+| 10 | 45/46 | 29/29 | 19/20 | 23/26 |
+| 7.5 | 44/46 | 29/29 | 19/20 | 24/26 |
+| 5 | 46/46 | 29/29 | 19/20 | 23/26 |
+
+Every validation fall is caught at every rate; the differences are one or two ADL clips
+going either way, and the median delay stays at about 2 s. The runtime resamples each window
+to 25 Hz, so fewer frames only coarsen the movement. Decision: **no low-frame-rate handling
+is needed**. The Monitor page now warns only below
+5 frames/s, the lowest rate tested.
+
 ## Person-box crop view and three seeds, 2026-11-04
 
 `mixed_tcn_crop` adds a second training view of every training clip: poses extracted from
