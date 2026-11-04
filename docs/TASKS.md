@@ -11,7 +11,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 
 ## M0: Foundation
 
-> **Status (2026-11-03):** Windows setup ran: Python 3.12 environment, lock files, ruff, pyright, pytest, ESLint, Prettier and tsc pass. Vitest 5 web tests pass and `npm audit` shows only the accepted minimatch advisory. Still open: first CI run on GitHub (M0-06).
+> **Status (2026-11-03):** Windows setup ran: Python 3.12 environment, lock files, ruff, pyright, pytest, ESLint, Prettier and tsc pass. Vitest 5 web tests pass and `npm audit` shows only the accepted minimatch advisory. CI green on GitHub (run #2, 2026-11-04).
 
 - [x] **M0-01 Python workspace** (S): root `pyproject.toml` as a `uv` workspace with members `packages/core`, `packages/ml`, `apps/api`; `.python-version` = 3.12; `uv.lock` committed.
   *Done when:* `uv sync` succeeds on Windows and Linux.
@@ -23,7 +23,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
   *Done when:* `npm run lint && npm run typecheck && npm test && npm run build` pass.
 - [x] **M0-05 Task runner** (S): `tasks.py` (standard library only, works in PowerShell without make) with `setup, lock, dev, lint, fmt, typecheck, test, check, build`; later milestones add `pipeline-smoke` and `e2e`.
   *Done when:* `python tasks.py setup` works from a fresh clone on Windows.
-- [ ] ⏳ **M0-06 CI** (S): `.github/workflows/ci.yml` with jobs `python` (lint, typecheck, test) and `web` (lint, typecheck, test, build); uv and npm caching. *Needs:* M0-03, M0-04.
+- [x] **M0-06 CI** (S): `.github/workflows/ci.yml` with jobs `python` (lint, typecheck, test) and `web` (lint, typecheck, test, build); uv and npm caching. *Needs:* M0-03, M0-04.
   *Done when:* CI is green on a pull request.
 - [x] **M0-07 Pre-commit** (S, optional): ruff, prettier, end-of-file and large-file checks.
 - [x] **M0-08 ADRs** (S): `docs/decisions/0001`–`0008`, one per decision D1–D8 in PLAN.md, each recording the option chosen and why.
@@ -128,7 +128,7 @@ Sizes: **S** ≤ half a day · **M** 1–2 days · **L** 3–5 days.
 - [x] **M4-10 Notifications** (M): outbox worker, Telegram client, one delivery per event and channel, retry with backoff, `POST /api/notifications/test`.
   *Done when:* a fault-injection test shows a failing Telegram never slows or breaks scoring.
 - [x] **M4-11 OpenAPI → web types** (S): export script plus `openapi-typescript`; a CI check fails if the generated types are stale.
-- [ ] **M4-12 Latency benchmark** (S): script driving N concurrent sessions.
+- [x] **M4-12 Latency benchmark** (S): script driving N concurrent sessions.
   *Done when:* p95 scoring step < 50 ms on the target instance size.
 
 ## M5: Web

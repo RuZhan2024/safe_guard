@@ -45,6 +45,21 @@ Replay errors:
   camera, keeping these 24 clips as the test set.
 - False alert: `kitchen_lie_1` at 38.0 s, close to the end of the clip.
 
+### In the product (browser, 2026-11-04)
+
+All 24 replay clips run through the web app ("Run all 24 clips"): MediaPipe Pose Landmarker
+heavy in the browser (GPU, Web Worker, 15 frames/s = every frame of the 15 fps clips, about
+35 ms per frame), streamed to the local API with this bundle.
+
+- **18/24 correct** [0.55-0.88]: falls 7/12, ADL clips with an alert 1/12.
+- 22 of 24 clip decisions match the offline runtime evaluation. The two differences:
+  `kitchen_back_1` (fall) was missed in the browser but caught offline, and the false alert
+  moved from `kitchen_lie_1` (offline) to `corridor_squat_2` (browser). Both are borderline
+  clips; the browser's pose estimates (WebAssembly/GPU) differ slightly from the Python
+  extraction used for training.
+- Scoring latency (`python -m safe_guard_api.bench`, 8 sessions, 2-CPU container): median
+  1.4 ms, p95 2.2 ms per scoring step (target < 50 ms).
+
 ## Why this run
 
 Model selection follows PLAN.md stage 5 (validation only). The product has to work on
