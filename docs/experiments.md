@@ -113,6 +113,15 @@ preset fitted on validation: EMA α 0.3, enter 0.55, exit 0.45, 1 of 1, confirma
 Replay (not used for the decision): falls 8/12, false alerts on `kitchen_lie_1` and
 `kitchen_lie_2`.
 
+In the product (browser, 2026-11-04, "Run all 24 clips", GPU worker at 15 frames/s):
+**16/24** [0.47-0.82], falls 7/12, ADL clips with an alert 3/12. 20 of 24 clip decisions
+match the offline runtime evaluation; the four that differ are borderline clips where the
+browser's poses differ slightly from the Python extraction: `corridor_back_1` (fall) missed
+in the browser; `kitchen_lie_1` no longer a false alert, `corridor_squat_2` and
+`kitchen_sit_2` new false alerts. rc.1 scored 18/24 in the same test. With one browser run
+per model and a seed spread of 15-19 offline, this difference is within noise; it does not
+change the validation-based choice.
+
 **Members' disagreement.** The exported graph has a second output, the three members'
 logits. Their spread (standard deviation of the calibrated probabilities) is sent with every
 status message and shown on the Monitor page as "model agreement", replacing v2's
