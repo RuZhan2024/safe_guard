@@ -4,6 +4,18 @@ Training runs for M2 and the model chosen for the product. Every run folder
 (`runs/<timestamp>-<name>/`) holds its config, git revision, data fingerprint, metrics,
 alert presets, per-alert diagnostics and saved scores; this page summarises them.
 
+## Protocol
+
+- **Training and model choice use the public datasets only** (CAUCAFall, LE2i): models,
+  features and alert settings are chosen on their validation splits.
+- **The 24 own recordings measure generalisation** to a new camera and room. They are never
+  used for training, for choosing between models, or for setting thresholds.
+- Honest caveat: the replay clips have been *inspected* to understand errors (findings 7-8
+  in data-notes.md), and two design ideas came from that inspection: the 1.5 s confirmation
+  and testing body-centred features (v2's design). Both were then judged on validation
+  data, but the replay score is no longer a fully untouched estimate. A small new set of
+  recordings that nobody looks at before the final run would restore one.
+
 ## Chosen model (locked 2026-11-03)
 
 **`mixed_tcn`, run `runs/20261103-222528-mixed_tcn`** (git `71d7ef7`, index
