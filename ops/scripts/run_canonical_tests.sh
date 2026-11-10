@@ -66,8 +66,7 @@ case "$mode" in
     fi
     (
       cd "$ROOT/applications/frontend"
-      CI=1 npm test -- --runInBand --watchAll=false --watchman=false \
-        src/features/monitor/api.test.ts
+      CI=1 npm test -- --runInBand --watchAll=false --watchman=false
     )
     ;;
   all)
